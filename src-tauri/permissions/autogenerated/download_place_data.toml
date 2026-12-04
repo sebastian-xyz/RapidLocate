@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-download-place-data"
+description = "Enables the download_place_data command without any pre-configured scope."
+commands.allow = ["download_place_data"]
+
+[[permission]]
+identifier = "deny-download-place-data"
+description = "Denies the download_place_data command without any pre-configured scope."
+commands.deny = ["download_place_data"]

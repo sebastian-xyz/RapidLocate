@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-tracks"
+description = "Enables the clear_tracks command without any pre-configured scope."
+commands.allow = ["clear_tracks"]
+
+[[permission]]
+identifier = "deny-clear-tracks"
+description = "Denies the clear_tracks command without any pre-configured scope."
+commands.deny = ["clear_tracks"]

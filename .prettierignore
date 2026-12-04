@@ -1,0 +1,9 @@
+dist
+target
+node_modules
+.cache
+src-tauri/gen
+src/bindings
+package-lock.json
+*.md
+crates/*/tests/fixtures

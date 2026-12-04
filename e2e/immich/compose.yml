@@ -1,0 +1,43 @@
+# A throwaway Immich for the live tests (crates/rapidlocate-core/tests/immich_live.rs).
+# Started by .github/workflows/immich.yml: IMMICH_VERSION=v3.4.0 docker compose -f e2e/immich/compose.yml up -d
+# Images as in Immich's own docker/docker-compose.yml; the server by its release tag, the
+# others by digest. Machine learning is off: the tests need none of it.
+name: rapidlocate-immich
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:?set IMMICH_VERSION, e.g. v3.4.0}
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: redis
+      IMMICH_MACHINE_LEARNING_ENABLED: 'false'
+    tmpfs:
+      - /data
+    ports:
+      - '127.0.0.1:2283:2283'
+    depends_on:
+      redis:
+        condition: service_started
+      database:
+        condition: service_healthy
+
+  redis:
+    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+
+  database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    command: -c fsync=off -c shared_preload_libraries=vchord.so -c config_file=/var/lib/postgresql/data/postgresql.conf
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+    shm_size: 128mb
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d immich']
+      interval: 1s
+      timeout: 5s
+      retries: 60
+      start_period: 10s

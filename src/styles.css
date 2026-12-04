@@ -1,0 +1,135 @@
+@import 'tailwindcss';
+
+/* Colour tokens follow the RapidReady style guide: cyan = selection/active,
+   amber = location, green = done, red = destructive. The light theme uses darker shades of
+   the same colours, so text keeps a contrast of at least 4.5:1 (WCAG AA). */
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-manual: var(--manual);
+  --color-zone: var(--zone);
+  --color-app-deepest: var(--app-deepest);
+  --color-app-panel: var(--app-panel);
+  --color-app-card: var(--app-card);
+  --color-app-border: var(--app-border);
+  --color-txt-primary: var(--txt-primary);
+  --color-txt-secondary: var(--txt-secondary);
+  --color-icon-glow: var(--icon-glow);
+}
+
+:root {
+  --app-deepest: #0c0c0e;
+  --app-panel: #151518;
+  --app-card: #1c1c21;
+  --app-border: #2a2a30;
+  --txt-primary: #e8e8ec;
+  --txt-secondary: #97979f;
+  --accent: #06b6d4;
+  --accent-hover: #22d3ee;
+  --warning: #f59e0b;
+  --success: #22c55e;
+  --danger: #ef4444;
+  /* Set by hand (violet) and privacy zones (amber), as text. */
+  --manual: #c4b5fd;
+  --zone: #fcd34d;
+  --icon-glow: rgb(255 255 255 / 0.13);
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+:root[data-theme='light'] {
+  --app-deepest: #f4f4f6;
+  --app-panel: #ffffff;
+  --app-card: #f0f0f3;
+  --app-border: #dcdce2;
+  --txt-primary: #18181b;
+  --txt-secondary: #5c5c66;
+  --accent: #0e7490;
+  --accent-hover: #155e75;
+  --warning: #92400e;
+  --success: #166534;
+  --danger: #b91c1c;
+  --manual: #6d28d9;
+  --zone: #92400e;
+  --icon-glow: rgb(0 0 0 / 0.16);
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--app-deepest);
+  color: var(--txt-primary);
+}
+
+/* Map pins (HTML markers on top of the GL layer, see MapView.tsx). The marker element itself
+   is positioned by MapLibre with a transform, so only its children are scaled. */
+.rl-pin {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rl-pin-frame {
+  display: block;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 3px solid;
+  border-radius: 8px;
+  background: var(--app-card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  transform-origin: 50% 100%;
+  transition: transform 120ms ease-out;
+}
+.rl-pin-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rl-pin:hover,
+.rl-pin:focus-visible {
+  z-index: 10;
+}
+.rl-pin:hover .rl-pin-frame,
+.rl-pin:focus-visible .rl-pin-frame {
+  transform: scale(3.2);
+}
+.rl-pin.is-selected .rl-pin-frame {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.rl-cluster {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 2px solid var(--app-deepest);
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--app-deepest);
+  font-weight: 700;
+  cursor: pointer;
+}
+.rl-hour {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(12 12 14 / 0.75);
+  color: #f59e0b;
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.rl-pin.is-hovered .rl-pin-frame {
+  outline: 2px solid var(--color-accent-hover);
+  outline-offset: 1px;
+}
+
+/* Whoever asks the system for less motion gets no zoom animation on pins (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  .rl-pin-frame {
+    transition: none;
+  }
+}

@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+members = ["crates/rapidlocate-core", "crates/rapidlocate-cli", "crates/rapidlocate-testkit", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "AGPL-3.0-only"
+repository = "https://github.com/sebastian-xyz/RapidLocate"
+publish = false
+
+[workspace.dependencies]
+apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
+# Dates and times; the IANA time zone database bundled, so every platform
+# agrees on the offset of a zone at an instant.
+jiff = { version = "0.2.46", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
+getrandom = { version = "0.4.3", default-features = false }
+clap = { version = "4.6.8", features = ["derive"] }
+fern = "0.7.1"
+fitparser = { version = "0.12.0", default-features = false }
+flate2 = "1.1.11"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "tiff"] }
+kamadak-exif = "0.6.1"
+keyring-core = "1.0.1"
+# Only to encode HEIC test files; the app loads libheif at run time.
+libheif-rs = { version = "3.0.0", default-features = false, features = ["v1_17"] }
+libloading = "0.8.9"
+log = "0.4.35"
+percent-encoding = "2.3.2"
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+quick-xml = "0.42.0"
+rapidlocate-core = { path = "crates/rapidlocate-core" }
+rapidlocate-testkit = { path = "crates/rapidlocate-testkit" }
+rawler = "0.8.0"
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs"] }
+rayon = "1.12.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+# Extended attributes kept on replaced sidecars and photos; already in the tree through tempfile.
+rustix = { version = "1.1.6", features = ["fs"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tauri = { version = "2.12.6", features = [] }
+tauri-build = { version = "2.7.5", features = [] }
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-window-state = "2.5.0"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse", "serde"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "macros"] }
+# The time zone at a position, offline; its boundary data is ODbL-1.0.
+tzf-rs = { version = "2.3.0", default-features = false, features = ["bundled"] }
+ts-rs = { version = "12.0.1", features = ["jiff-impl"] }
+walkdir = "2.5.0"
+windows-native-keyring-store = "1.1.0"
+# HEIC previews on Windows through WIC; the version Tauri already brings.
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
+zbus-secret-service-keyring-store = { version = "1.0.1", default-features = false, features = ["rt-tokio-crypto-rust"] }
+
+[workspace.lints.rust]
+# "deny", not "forbid": the system HEIC decoders in crates/rapidlocate-core/src/heic/
+# (libheif.rs, imageio.rs, wic.rs) are the only exceptions.
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+# As in RapidRAW: dependencies (image, rawler, …) optimised so previews are fast while
+# developing; little debug info keeps target/ small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-move-source"
+description = "Enables the move_source command without any pre-configured scope."
+commands.allow = ["move_source"]
+
+[[permission]]
+identifier = "deny-move-source"
+description = "Denies the move_source command without any pre-configured scope."
+commands.deny = ["move_source"]

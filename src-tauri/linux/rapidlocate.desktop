@@ -1,0 +1,15 @@
+# Desktop entry of the .deb (tauri.conf.json > bundle > linux > deb). %F: folders and photos given
+# to the launcher are opened. No MimeType on purpose: RapidLocate must not become
+# the default app for folders or images.
+[Desktop Entry]
+Type=Application
+Name={{name}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}} %F
+Icon={{icon}}
+Terminal=false
+Categories={{categories}}
+Keywords=geotag;GPS;GPX;track;location;XMP;photo;
+StartupWMClass=rapidlocate-app

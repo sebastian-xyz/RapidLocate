@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-placements"
+description = "Enables the placements command without any pre-configured scope."
+commands.allow = ["placements"]
+
+[[permission]]
+identifier = "deny-placements"
+description = "Denies the placements command without any pre-configured scope."
+commands.deny = ["placements"]

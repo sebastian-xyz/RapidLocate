@@ -1,0 +1,60 @@
+# RapidLocate configuration. Every key is optional; command-line options win.
+# Paths are relative to this file unless absolute. Copy to rapidlocate.toml and adjust.
+# (TOML: plain keys first, the [sections] after them.)
+
+# The photos to tag (folders or files).
+photos = ["/photos"]
+recursive = true
+
+# Tracks: files and folders of phone photos with a position; online services below.
+tracks = ["/photos/tracks/2026.gpx"]
+photo_folders = ["/photos/phone"]
+
+# The camera clock: zone it was set to, and how far it was off.
+tz = "+01:00"
+shift = 0
+auto_shift = true
+
+# What is written.
+naming = "standard"       # or "darktable"
+overwrite = false
+embed = false             # also into JPEG, HEIC, DNG and TIFF files
+embed_raw = false         # with embed: raw files too (ARW, NEF, CR2, CR3; others with ExifTool, in the image)
+# place_names = "/config/geonames"   # cities500.zip, admin1CodesASCII.txt, countryInfo.txt
+time_zone = false
+
+# Track cleaning (see `rapidlocate tag --help`).
+# raw = false
+# max_accuracy = 100
+# max_speed = 300
+# smooth = 0
+# stay_radius = 25
+# stay_min = 180
+# max_gap = 300
+
+[dawarich]
+url = "https://dawarich.example.org"
+# The API key from a file (a Docker secret) or an environment variable – never here.
+key_file = "/run/secrets/dawarich_key"
+# key_env = "DAWARICH_KEY"
+# pinned_certificate = "sha256 fingerprint of a self-signed certificate you trust"
+
+# [immich]
+# url = "https://immich.example.org"
+# key_env = "IMMICH_KEY"
+# devices = ["Google Pixel 9"]   # only these phones' photos count as track
+
+# A shift of its own for one camera, or one camera on one day.
+# [[camera_shift]]
+# make = "FUJIFILM"
+# model = "X-T5"
+# serial = "1234"        # optional, tells two bodies apart
+# day = "2026-11-15"     # optional, the camera clock's date
+# shift = 3600
+
+# Where photos get no position, or a point nearby (half the radius to the radius away).
+[[privacy_zone]]
+lat = 38.7223
+lon = -9.1393
+radius = 500
+stand_in = [38.7253, -9.1393]

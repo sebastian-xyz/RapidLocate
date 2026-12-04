@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-undo-apply"
+description = "Enables the undo_apply command without any pre-configured scope."
+commands.allow = ["undo_apply"]
+
+[[permission]]
+identifier = "deny-undo-apply"
+description = "Denies the undo_apply command without any pre-configured scope."
+commands.deny = ["undo_apply"]

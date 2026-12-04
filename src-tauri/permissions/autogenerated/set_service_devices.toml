@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-service-devices"
+description = "Enables the set_service_devices command without any pre-configured scope."
+commands.allow = ["set_service_devices"]
+
+[[permission]]
+identifier = "deny-set-service-devices"
+description = "Denies the set_service_devices command without any pre-configured scope."
+commands.deny = ["set_service_devices"]

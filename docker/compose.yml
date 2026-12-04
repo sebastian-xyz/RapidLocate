@@ -1,0 +1,25 @@
+# RapidLocate on a NAS, e.g. as a Portainer stack. Adjust the paths and the
+# user (the owner of your photos: `id` on the NAS shell, e.g. 1026:100 on Synology).
+services:
+  rapidlocate:
+    image: ghcr.io/sebastian-xyz/rapidlocate-cli:0.1.0
+    restart: unless-stopped
+    # Passes stop signals on: a process with PID 1 would otherwise ignore them.
+    init: true
+    user: '1000:1000'
+    volumes:
+      - /volume1/photo:/photos
+      - /volume1/docker/rapidlocate:/config:ro
+    environment:
+      RAPIDLOCATE_CONFIG: /config/rapidlocate.toml
+    # Keys never go into the configuration file itself: a file per key, read only.
+    secrets:
+      - dawarich_key
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  dawarich_key:
+    file: /volume1/docker/rapidlocate/dawarich.key

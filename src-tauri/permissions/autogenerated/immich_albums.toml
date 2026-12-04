@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-immich-albums"
+description = "Enables the immich_albums command without any pre-configured scope."
+commands.allow = ["immich_albums"]
+
+[[permission]]
+identifier = "deny-immich-albums"
+description = "Denies the immich_albums command without any pre-configured scope."
+commands.deny = ["immich_albums"]

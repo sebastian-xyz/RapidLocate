@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-capture-times"
+description = "Enables the capture_times command without any pre-configured scope."
+commands.allow = ["capture_times"]
+
+[[permission]]
+identifier = "deny-capture-times"
+description = "Denies the capture_times command without any pre-configured scope."
+commands.deny = ["capture_times"]

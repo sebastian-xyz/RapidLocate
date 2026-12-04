@@ -1,0 +1,18 @@
+[package]
+name = "rapidlocate-testkit"
+description = "Test photos and tracks generated on the fly, for the tests of the other crates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+image.workspace = true
+kamadak-exif.workspace = true
+rawler.workspace = true
+
+[lints]
+workspace = true

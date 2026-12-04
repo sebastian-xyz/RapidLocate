@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-exiftool"
+description = "Enables the choose_exiftool command without any pre-configured scope."
+commands.allow = ["choose_exiftool"]
+
+[[permission]]
+identifier = "deny-choose-exiftool"
+description = "Denies the choose_exiftool command without any pre-configured scope."
+commands.deny = ["choose_exiftool"]

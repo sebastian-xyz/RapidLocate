@@ -1,0 +1,51 @@
+{
+  "$comment": "Versions younger than 14 days that are allowed because they fix a known vulnerability, or because such a fix requires them (\"requiredBy\": the fixing version, which needs its own verified entry). Every entry is verified against the advisory database in CI. Remove entries once they have expired. See CONTRIBUTING.md.",
+  "exceptions": [
+    {
+      "ecosystem": "npm",
+      "name": "cross-spawn",
+      "version": "7.1.2",
+      "replaces": "7.0.6",
+      "advisory": "GHSA-ghv9-86vm-4v8m",
+      "reason": "Critical: command injection on Windows when spawning batch files (affects >=7.0.0 <7.1.0). Dev-only, pulled in by ESLint. Diff 7.0.6 -> 7.1.2 reviewed on 2026-12-01: escaping changes in lib/ only, same sole maintainer, no install scripts, no new dependencies. 7.1.2 hardens the 7.1.0 fix further.",
+      "expires": "2026-12-13"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "url",
+      "version": "2.5.9",
+      "replaces": "2.5.8",
+      "advisory": "RUSTSEC-2026-0592",
+      "reason": "Stack overflow in Url::origin() on nested blob: URLs (reqwest, Tauri). Diff 2.5.8 -> 2.5.9 reviewed on 2026-12-01: origin() follows the inner URL of blob: only for http/https/file (the fix), percent-encode sets aligned with the URL Standard, small refactorings, docs. Same maintainers (servo), no build script, no new dependencies.",
+      "expires": "2026-12-04"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "form_urlencoded",
+      "version": "1.2.3",
+      "replaces": "1.2.2",
+      "advisory": "RUSTSEC-2026-0592",
+      "requiredBy": "url@2.5.9",
+      "reason": "Required by the url 2.5.9 security fix (url depends on >=1.2.3). Diff reviewed on 2026-12-01: Serializer::for_suffix clamps the start position instead of panicking; nothing else. Same maintainers.",
+      "expires": "2026-12-04"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "cookie",
+      "version": "0.18.3",
+      "replaces": "0.18.2",
+      "advisory": "RUSTSEC-2026-0594",
+      "reason": "Private cookie nonces could repeat after fork (pulled in by Tauri). Diff 0.18.2 -> 0.18.3 reviewed on 2026-12-01: the nonce comes from OsRng instead of thread_rng; one line. Same maintainer, no new dependencies.",
+      "expires": "2026-12-07"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "pin-project-lite",
+      "version": "0.2.19",
+      "replaces": "0.2.17",
+      "advisory": "YANKED",
+      "reason": "Soundness fixes for macro parsing (drop guarantee violation with project_replace + PinnedDrop and cfg-disabled PinnedDrop checks); 0.2.8..=0.2.18 were yanked on 2026-12-02 (pulled in by reqwest/tokio). Diff 0.2.17 -> 0.2.19 reviewed on 2026-12-02: declarative macro and test changes in src/lib.rs only, same sole maintainer (taiki-e), no build script, no runtime dependencies.",
+      "expires": "2026-12-16"
+    }
+  ]
+}

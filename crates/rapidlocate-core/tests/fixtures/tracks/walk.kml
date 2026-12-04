@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A short walk in Lisbon, the same as rapidlocate_testkit::sample_track(). Written by hand. -->
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>Lisbon walk</name>
+    <Placemark>
+      <name>Track</name>
+      <gx:Track>
+        <when>2026-11-14T09:23:50Z</when>
+        <when>2026-11-14T09:24:00Z</when>
+        <when>2026-11-14T09:24:10Z</when>
+        <when>2026-11-14T09:24:20Z</when>
+        <gx:coord>-9.1398 38.7137 10</gx:coord>
+        <gx:coord>-9.1394 38.7139 11</gx:coord>
+        <gx:coord>-9.139 38.7141 13</gx:coord>
+        <gx:coord>-9.1386 38.7143 14</gx:coord>
+      </gx:Track>
+    </Placemark>
+  </Document>
+</kml>

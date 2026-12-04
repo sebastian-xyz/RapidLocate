@@ -1,0 +1,522 @@
+{
+  "app": {
+    "name": "RapidLocate",
+    "tagline": "Deine Kamera weiß nicht, wo du warst – dein Handy, deine Sportuhr oder dein GPS-Logger schon. RapidLocate legt beides übereinander und gibt jedem Foto seinen Ort – in drei Schritten."
+  },
+  "steps": {
+    "open": {
+      "title": "Fotos öffnen",
+      "body": "Ordner von Speicherkarte, Festplatte oder NAS – oder ein Album aus Immich."
+    },
+    "match": {
+      "title": "Zuordnen",
+      "body": "Track laden, mit dem Zeitregler die Kamerauhr ausgleichen, Fotos am gleichen Ort bündeln. Kein Track? Dann setzt du den Ort per Klick."
+    },
+    "apply": {
+      "title": "Übernehmen",
+      "body": "Als XMP-Sidecar neben die Fotos – deine RAWs bleiben unangetastet. Bei Immich direkt zurück auf den Server."
+    },
+    "label": "Schritte",
+    "locked": "Zuerst Fotos öffnen"
+  },
+  "theme": {
+    "label": "Erscheinungsbild",
+    "dark": "Dunkel",
+    "light": "Hell",
+    "system": "System",
+    "hint": "Dunkel ist farbneutral und schont die Augen bei langen Sitzungen."
+  },
+  "about": {
+    "coreVersion": "Core {{version}}",
+    "outsideApp": "Läuft im Browser – starte die Desktop-App, um den Core zu nutzen."
+  },
+  "welcome": {
+    "title": "Willkommen bei RapidLocate",
+    "sources": "GPS-Quellen: GPX · KML · FIT · Google-Timeline · Dawarich · Immich-Handyfotos",
+    "dontShowAgain": "Beim nächsten Start nicht mehr zeigen",
+    "start": "Los geht’s"
+  },
+  "open": {
+    "title": "Welche Fotos sollen einen Ort bekommen?",
+    "subtitle": "Öffne einen Ordner auf deinem Rechner oder ein Album aus Immich.",
+    "folder": {
+      "title": "Ordner öffnen",
+      "body": "SD-Karte, Festplatte oder NAS. Ergebnis als XMP-Sidecar neben den Fotos.",
+      "drop": "Ordner hierher ziehen – RAW, JPG, HEIC",
+      "dropNow": "Loslassen zum Öffnen",
+      "choose": "Ordner auswählen …"
+    },
+    "reading": "Fotos werden gelesen …",
+    "immich": {
+      "title": "Aus Immich öffnen",
+      "body": "Album oder Zeitraum von deinem Server. Das Ergebnis geht direkt zurück an Immich.",
+      "choose": "Album oder Zeitraum wählen …"
+    },
+    "recent": "Zuletzt geöffnet",
+    "recentMeta_one": "{{count}} Foto · {{withoutGps}} ohne Ort",
+    "recentMeta_other": "{{count}} Fotos · {{withoutGps}} ohne Ort",
+    "forget": "{{name}} aus der Liste entfernen"
+  },
+  "immich": {
+    "connection": "Verbindung",
+    "what": "Was öffnen",
+    "album": "Album",
+    "range": "Zeitraum",
+    "from": "Von",
+    "to": "Bis",
+    "loadingAlbums": "Lade Alben …",
+    "noAlbums": "Diese Verbindung sieht keine Alben.",
+    "withoutPosition": "Nur Fotos ohne Ort",
+    "skipTrackDevices": "Fotos der Track-Geräte weglassen ({{devices}})",
+    "writeBack": "Die Orte werden in Schritt 3 nach Immich zurückgeschrieben. Rückgängig stellt frühere Orte wieder her; Immich kann einen Ort nicht entfernen, wenn ein Foto vorher keinen hatte.",
+    "open": "Öffnen",
+    "close": "Schließen"
+  },
+  "match": {
+    "unreadable_one": "{{count}} Datei konnte nicht gelesen werden",
+    "unreadable_other": "{{count}} Dateien konnten nicht gelesen werden",
+    "noPreview": "Keine Vorschau",
+    "noHeicPreview": "Keine Vorschau: HEIC-Fotos brauchen unter Linux libheif und unter Windows die „HEIF-Bilderweiterungen“ aus dem Microsoft Store",
+    "placed_one": "{{placed}} von {{count}} Foto hat einen Ort",
+    "placed_other": "{{placed}} von {{count}} Fotos haben einen Ort",
+    "loadTrack": "Track laden …",
+    "clearTracks": "Tracks entfernen",
+    "photos": "Fotos",
+    "status": {
+      "high": "Aus dem Track, genau",
+      "medium": "Aus dem Track, ungefähr",
+      "low": "Aus dem Track, unsicher",
+      "existing": "Hatte schon einen Ort",
+      "manual": "Von Hand gesetzt",
+      "merged": "Mit anderen zusammengefasst"
+    },
+    "reason": {
+      "noCaptureTime": "Keine Aufnahmezeit",
+      "noTimeZone": "Zeitzone unbekannt",
+      "noTrack": "Kein Track geladen",
+      "outsideTrack": "Außerhalb des Tracks",
+      "gapTooLarge": "Lücke im Track"
+    },
+    "filter": {
+      "label": "Anzeigen",
+      "all": "Alle",
+      "unplaced": "Ohne Ort",
+      "uncertain": "Unsicher",
+      "selected": "Ausgewählt"
+    },
+    "filterEmpty": "Keine Fotos in dieser Ansicht.",
+    "missingTracks_one": "Dort weitergemacht, wo du aufgehört hast. Diese Track-Quelle konnte nicht erneut geladen werden: {{files}}",
+    "missingTracks_other": "Dort weitergemacht, wo du aufgehört hast. Diese {{count}} Track-Quellen konnten nicht erneut geladen werden: {{files}}",
+    "useFolderPhotos_one": "Das Foto mit Ort in diesem Ordner als Track nutzen",
+    "useFolderPhotos_other": "Die {{count}} Fotos mit Ort in diesem Ordner als Track nutzen",
+    "sourcePoints_one": "{{count}} Punkt",
+    "sourcePoints_other": "{{count}} Punkte",
+    "sources": "Quellen …",
+    "sourcesHint": "Track-Dateien, Dawarich, Handyfotos – und welche bei Überschneidung gewinnt",
+    "loadDawarichHint": "GPS-Punkte von Dawarich ({{host}}) laden",
+    "loadingDawarich": "Dawarich lädt …"
+  },
+  "sources": {
+    "title": "GPS-Quellen",
+    "subtitle": "Woher kommen die Positionen? Mehrere Quellen werden kombiniert – Lücken der einen füllt die nächste.",
+    "done": "Fertig",
+    "types": "Quellenarten",
+    "active": "aktiv",
+    "off": "aus",
+    "coverage": "Abdeckung",
+    "cameraPhotos": "Kamerafotos",
+    "use": "{{name}} verwenden",
+    "moveUp": "{{name}} nach oben",
+    "moveDown": "{{name}} nach unten",
+    "remove": "{{name}} entfernen",
+    "priorityHint": "Reihenfolge = Priorität: Überlappen sich Quellen, gewinnt die obere (meist die genaueste). Rote Striche sind Fotos ohne Abdeckung – die setzt du in Schritt 2 von Hand.",
+    "file": {
+      "name": "Track-Datei",
+      "desc": "GPX, KML, GeoJSON, FIT, Google-Timeline – von Garmin, Komoot, Strava, GPSLogger …",
+      "formats": "GPX · KML/KMZ · GeoJSON · FIT · Google-Timeline (JSON) · NMEA · CSV",
+      "tip": "Tipp: Komoot, Strava, OwnTracks und GPSLogger exportieren GPX. Die Google-Timeline exportierst du am Handy unter Einstellungen › Standort › Zeitachse."
+    },
+    "dawarich": {
+      "name": "Dawarich",
+      "desc": "Eigener Standortverlauf per API – der Zeitraum wird aus den Fotos gewählt."
+    },
+    "photos": {
+      "name": "Handyfotos (Ordner)",
+      "desc": "Ordner mit Handyfotos – jedes Foto mit GPS wird zum Trackpunkt.",
+      "pick": "Ordner wählen …",
+      "tip": "Handys schreiben Zeit und Ort zuverlässig – ideal, wenn kein Tracker lief."
+    },
+    "immich": {
+      "name": "Immich",
+      "desc": "Handyfotos aus deiner Immich-Bibliothek als Track – und optional als Ziel."
+    }
+  },
+  "timeline": {
+    "label": "Zeitleiste",
+    "hint": "Ziehen wählt die Fotos eines Zeitraums · Umschalt fügt hinzu",
+    "covered_one": "{{covered}} von {{count}} Foto abgedeckt",
+    "covered_other": "{{covered}} von {{count}} Fotos abgedeckt",
+    "noTimes": "Die Fotos haben keine Aufnahmezeiten, die sich zeigen ließen."
+  },
+  "services": {
+    "saved": "Verbunden",
+    "use": "Als Track verwenden",
+    "remove": "Verbindung und Schlüssel entfernen",
+    "new": "{{service}} verbinden",
+    "hint": {
+      "dawarich": "Geladen werden nur die Punkte von einigen Stunden vor dem ersten bis einige Stunden nach dem letzten Foto.",
+      "immich": "Fotos mit Position aus dieser Zeit werden Trackpunkte – meist die deines Handys. Immich 2.0 oder neuer."
+    },
+    "url": "Serveradresse",
+    "key": "API-Schlüssel",
+    "keyHint": {
+      "dawarich": "In Dawarich unter Konto → API-Schlüssel. Er liegt im Schlüsselbund deines Systems, nicht in einer Datei.",
+      "immich": "In Immich unter Kontoeinstellungen → API-Schlüssel. Für einen Track genügt asset.read; zum Öffnen und Platzieren von Fotos zusätzlich album.read, asset.view und asset.update. Er liegt im Schlüsselbund deines Systems, nicht in einer Datei."
+    },
+    "connect": "Verbinden",
+    "connecting": "Verbinde …",
+    "untrustedTitle": "Zertifikat nicht vertrauenswürdig",
+    "untrustedBody": "Dein System vertraut dem Zertifikat dieses Servers nicht – üblich bei einem Heimserver mit eigenem Zertifikat. Vergleiche den Fingerabdruck mit dem auf deinem Server und vertraue ihm nur, wenn beide übereinstimmen.",
+    "trust": "Diesem Zertifikat vertrauen und verbinden",
+    "label": "{{service}} · {{host}}",
+    "devices": {
+      "label": "Nur Fotos dieser Geräte (nichts angehakt: alle):",
+      "loading": "Suche Geräte …",
+      "none": "Keine Fotos mit Position in der Zeit der geöffneten Fotos.",
+      "unknown": "Unbekanntes Gerät",
+      "photos_one": "{{count}} Foto",
+      "photos_other": "{{count}} Fotos"
+    }
+  },
+  "apply": {
+    "heading": "Prüfen und schreiben",
+    "headingDone": "Fertig",
+    "subheading_one": "{{count}} Foto bekommt einen Ort.",
+    "subheading_other": "{{count}} Fotos bekommen einen Ort.",
+    "subheadingSkipped_one": "Eines bleibt ohne Ort – das kannst du später nachholen.",
+    "subheadingSkipped_other": "{{count}} bleiben ohne Ort – das kannst du später nachholen.",
+    "subheadingDone": "Die zugeordneten Fotos wurden geschrieben.",
+    "subheadingCancelled": "Nur ein Teil wurde geschrieben, der Rest blieb unberührt. Rückgängig machen oder erneut schreiben.",
+    "stat": {
+      "track": "aus dem Track",
+      "manual": "von Hand gesetzt",
+      "existing": "hatten schon einen Ort, bleiben",
+      "skipped": "ohne Ort, übersprungen",
+      "failed": "nicht schreibbar",
+      "shift": "Versatz der Kamerauhr",
+      "shiftMore_one": "Versatz der Kamerauhr, dazu einer für eine Kamera oder einen Tag",
+      "shiftMore_other": "Versatz der Kamerauhr, dazu {{count}} für Kameras oder Tage",
+      "private": "in einer Privatsphäre-Zone, Punkt in der Nähe",
+      "withheld": "in einer Privatsphäre-Zone, ohne Ort"
+    },
+    "kind": {
+      "track": "Track",
+      "manual": "Von Hand",
+      "existing": "Bleibt",
+      "skipped": "Übersprungen",
+      "failed": "Fehler",
+      "cancelled": "Nicht geschrieben",
+      "written": "Geschrieben",
+      "private": "Zone",
+      "withheld": "Zone"
+    },
+    "noLocation": "kein Ort",
+    "where": "Wohin schreiben?",
+    "sidecar": "XMP-Sidecar",
+    "sidecarReaders": "immer; lesbar für RapidReady, RapidRAW, darktable und Lightroom",
+    "naming": "Dateiname wie {{example}}",
+    "namingExample": {
+      "standard": "DSCF0001.xmp",
+      "darktable": "DSCF0001.RAF.xmp"
+    },
+    "change": "Ändern",
+    "existing": "Fotos, die schon einen Ort haben",
+    "keep": "Behalten",
+    "overwrite": "Überschreiben",
+    "write_one": "{{count}} Foto schreiben",
+    "write_other": "{{count}} Fotos schreiben",
+    "undoHint": "Lässt sich danach mit einem Klick rückgängig machen.",
+    "interrupted": "Das letzte Schreiben brach vorzeitig ab (App geschlossen oder abgestürzt). Was es geschrieben hat, lässt sich rückgängig machen.",
+    "undoLast_one": "Schreiben vom {{when}} rückgängig machen ({{count}} Sidecar)",
+    "undoLast_other": "Schreiben vom {{when}} rückgängig machen ({{count}} Sidecars)",
+    "undone": "Rückgängig gemacht: {{restored}} Sidecars wiederhergestellt, {{removed}} entfernt.",
+    "changedSince_one": "Ein Sidecar wurde inzwischen woanders geändert und blieb, wie es ist.",
+    "changedSince_other": "{{count}} Sidecars wurden inzwischen woanders geändert und blieben, wie sie sind.",
+    "writing": "Schreibe …",
+    "cancelling": "Breche ab …",
+    "cancel": "Abbrechen",
+    "doneTitle_one": "{{count}} Foto hat jetzt einen Ort",
+    "doneTitle_other": "{{count}} Fotos haben jetzt einen Ort",
+    "doneCancelled": "Abgebrochen",
+    "doneWritten_one": "{{count}} XMP-Sidecar geschrieben",
+    "doneWritten_other": "{{count}} XMP-Sidecars geschrieben",
+    "doneNotWritten_one": "{{count}} Foto nicht mehr geschrieben",
+    "doneNotWritten_other": "{{count}} Fotos nicht mehr geschrieben",
+    "doneErrors_one": "{{count}} Fehler",
+    "doneErrors_other": "{{count}} Fehler",
+    "doneSkipped_one": "{{count}} Foto ohne Ort übersprungen",
+    "doneSkipped_other": "{{count}} Fotos ohne Ort übersprungen",
+    "doneKept_one": "{{count}} behalten",
+    "doneKept_other": "{{count}} behalten",
+    "showErrors": "Fehler anzeigen",
+    "noJournal": "Dieser Durchlauf konnte nicht protokolliert werden und lässt sich nicht rückgängig machen.",
+    "undo": "Rückgängig",
+    "next": "Nächste Fotos öffnen",
+    "placeRest_one": "Das Foto ohne Ort noch zuordnen",
+    "placeRest_other": "Die {{count}} Fotos ohne Ort noch zuordnen",
+    "immich": "Nach Immich",
+    "immichHow": "über die API; die Fotos selbst bleiben unverändert",
+    "immichUndo": "Rückgängig stellt frühere Orte wieder her. Immich kann einen Ort nicht entfernen – Fotos ohne vorherigen Ort behalten den neuen.",
+    "undoLastImmich_one": "Schreiben vom {{when}} rückgängig machen ({{count}} Foto in Immich)",
+    "undoLastImmich_other": "Schreiben vom {{when}} rückgängig machen ({{count}} Fotos in Immich)",
+    "undoneImmich": "Rückgängig gemacht: {{restored}} frühere Orte in Immich wiederhergestellt.",
+    "kept_one": "Ein Foto hatte vorher keinen Ort und behält den neuen – Immich kann ihn nicht entfernen.",
+    "kept_other": "{{count}} Fotos hatten vorher keinen Ort und behalten den neuen – Immich kann ihn nicht entfernen.",
+    "doneWrittenImmich_one": "{{count}} Ort nach Immich geschrieben",
+    "doneWrittenImmich_other": "{{count}} Orte nach Immich geschrieben",
+    "extras": "Zusätzlich schreiben",
+    "placeNames": "Ortsnamen (Stadt, Region, Land, Viertel)",
+    "placeNamesReady_one": "Aus {{count}} Ort, offline",
+    "placeNamesReady_other": "Aus {{count}} Orten, offline",
+    "placeNamesMissing": "Braucht einmalig die Ortsdaten: etwa 11 MB von GeoNames. Deine Fotos und Orte werden nicht gesendet.",
+    "placeDataLoad": "Ortsdaten laden …",
+    "placeDataLoading": "Lade Ortsdaten … {{done}} MB",
+    "placeDataDelete": "Ortsdaten löschen",
+    "timeZone": "Aufnahmezeit mit der Zeitzone des Orts",
+    "timeZoneHint": "Für Fotos ohne gespeicherte Zeitzone oder mit korrigierter Kamerauhr; andere Programme zeigen dann die richtige Ortszeit.",
+    "dataCredits": "Ortsnamen: GeoNames (CC BY 4.0). Zeitzonen: timezone-boundary-builder (ODbL).",
+    "immichPlaces": "Ortsnamen ergänzt Immich selbst, sobald ein Foto einen Ort hat.",
+    "withheld": "In einer Privatsphäre-Zone: ohne Ort geschrieben",
+    "private": "In einer Privatsphäre-Zone: ein Punkt in der Nähe wird geschrieben",
+    "doneWithheld_one": "{{count}} in einer Privatsphäre-Zone ohne Ort",
+    "doneWithheld_other": "{{count}} in Privatsphäre-Zonen ohne Ort",
+    "intoFiles": "Auch in die Bilddateien",
+    "intoFilesWhich": "JPEG, HEIC, DNG und TIFF, für Apps, die nur die Datei lesen",
+    "intoRaw": "Auch RAW-Dateien",
+    "intoRawWhich": "Sony ARW, Nikon NEF und Canon CR2/CR3; andere RAW-Formate mit ExifTool. Aus: RAW-Dateien bekommen nur das Sidecar",
+    "exiftoolLooking": "ExifTool wird gesucht …",
+    "exiftoolFound": "Andere Dateien mit ExifTool {{version}}.",
+    "exiftoolMissing": "Andere Dateien brauchen ExifTool, das nicht gefunden wurde.",
+    "exiftoolChoose": "ExifTool wählen …",
+    "intoFilesCount_one": "Eines davon auch in seine Datei.",
+    "intoFilesCount_other": "{{count}} davon auch in ihre Dateien.",
+    "undoLastFiles_one": "und eine Bilddatei",
+    "undoLastFiles_other": "und {{count}} Bilddateien",
+    "undoneFiles_one": "Eine Bilddatei hat ihre frühere Position zurück.",
+    "undoneFiles_other": "{{count}} Bilddateien haben ihre frühere Position zurück.",
+    "doneEmbedded_one": "{{count}} auch in der Datei",
+    "doneEmbedded_other": "{{count}} auch in den Dateien"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "done": "Fertig",
+    "language": "Sprache",
+    "languageSystem": "Systemsprache",
+    "showWelcome": "Willkommensbildschirm beim Start zeigen",
+    "photos": "Fotos",
+    "recursive": "Unterordner einlesen",
+    "recursiveHint": "Beim Öffnen eines Ordners werden auch die Fotos in Unterordnern gelesen.",
+    "writing": "Schreiben",
+    "naming": "Namen der Sidecars",
+    "namingHint": {
+      "standard": "IMG_0001.xmp bei RAW-Dateien, wie Lightroom und RapidReady es erwarten.",
+      "darktable": "IMG_0001.ARW.xmp, wie darktable es erwartet."
+    },
+    "namingOption": {
+      "standard": "Standard",
+      "darktable": "darktable"
+    },
+    "general": "Allgemein",
+    "cleaning": {
+      "title": "Track aufbereiten",
+      "off": "Aus",
+      "accuracy": "Ungenaue Punkte",
+      "accuracyHint": "Punkte verwerfen, die ungenauer sind, z. B. Handy-Positionen aus Funkzellen.",
+      "jumps": "Sprünge",
+      "jumpsHint": "Einzelne Punkte verwerfen, die einen schnelleren Sprung hin und zurück bräuchten. Flüge bleiben.",
+      "smoothing": "Glätten",
+      "smoothingHint": "Jede Position über diese Zeit mitteln, gegen Zickzack eines unruhigen Empfängers.",
+      "stays": "Aufenthalte",
+      "staysHint": "Wo du {{minutes}} min oder länger in diesem Umkreis warst, bekommen alle Fotos eine Position.",
+      "stayMin": "Kürzester Aufenthalt",
+      "stayMinHint": "Kürzere Stopps zählen als Bewegung.",
+      "metres_one": "{{count}} m",
+      "metres_other": "{{count}} m",
+      "speed_one": "{{count}} km/h",
+      "speed_other": "{{count}} km/h",
+      "seconds_one": "{{count}} s",
+      "seconds_other": "{{count}} s",
+      "minutes_one": "{{count}} min",
+      "minutes_other": "{{count}} min",
+      "effect_one": "Von {{count}} Punkt: {{inaccurate}} ungenau und {{jumps}} Sprünge verworfen, {{stays}} Aufenthalte.",
+      "effect_other": "Von {{count}} Punkten: {{inaccurate}} ungenau und {{jumps}} Sprünge verworfen, {{stays}} Aufenthalte.",
+      "noTrack": "Lade einen Track, um die Wirkung hier und auf der Karte zu sehen.",
+      "reset": "Standard"
+    }
+  },
+  "languages": {
+    "en": "English",
+    "de": "Deutsch"
+  },
+  "map": {
+    "label": "Karte",
+    "zoomIn": "{{count}} Fotos – hineinzoomen",
+    "zoomInControl": "Hineinzoomen",
+    "zoomOutControl": "Herauszoomen",
+    "resetBearing": "Drehung zurücksetzen",
+    "attribution": "Kartenquellen zeigen",
+    "feedback": "Diese Karte verbessern",
+    "marker": "Kartenmarkierung",
+    "close": "Schließen"
+  },
+  "slider": {
+    "label": "Kamerauhr",
+    "hint": "Ziehen, bis die Fotos auf dem Track liegen",
+    "value": "Versatz (h:mm:ss)",
+    "reset": "Zurück auf 0",
+    "minute": "{{sign}}1 min",
+    "second": "{{sign}}1 s",
+    "suggestion_one": "Vorschlag: {{shift}}, aus einem Fotopaar",
+    "suggestion_other": "Vorschlag: {{shift}}, aus {{count}} Fotopaaren",
+    "certainty": {
+      "high": "eindeutig",
+      "medium": "wahrscheinlich"
+    },
+    "apply": "Übernehmen",
+    "applied": "Übernommen",
+    "resetCamera": "Versatz aller Kameras verwenden",
+    "resetDay": "Versatz der Kamera verwenden",
+    "scope": {
+      "label": "Gilt für",
+      "camera": "Fotos, die der Regler verschiebt",
+      "allCameras": "Alle Kameras",
+      "day": "Tag der Kamerauhr",
+      "allDays": "Alle Tage",
+      "option": "{{name}} ({{count}})"
+    }
+  },
+  "tools": {
+    "lasso": "Lasso",
+    "selected_one": "{{count}} ausgewählt",
+    "selected_other": "{{count}} ausgewählt",
+    "place": "Ort setzen",
+    "merge": "Zusammenfassen",
+    "clear": "Ort entfernen",
+    "deselect": "Auswahl aufheben",
+    "placeHint_one": "Klicke auf die Karte, um das Foto dorthin zu setzen.",
+    "placeHint_other": "Klicke auf die Karte, um die {{count}} Fotos dorthin zu setzen.",
+    "lassoHint": "Umkreise die Fotos, um sie auszuwählen. Esc bricht ab.",
+    "mergeNothing": "Keines der ausgewählten Fotos hat schon einen Ort.",
+    "undo": "Rückgängig ({{keys}})",
+    "redo": "Wiederholen ({{keys}})",
+    "search": "Suchen"
+  },
+  "errors": {
+    "fileNotFound": "Datei nicht gefunden: {{path}}",
+    "permissionDenied": "Keine Berechtigung für {{path}}",
+    "io": "{{path}} konnte nicht gelesen oder geschrieben werden: {{detail}}",
+    "invalidInput": "Ungültiger Wert für {{field}}: {{reason}}",
+    "unsupportedFormat": "Dieser Dateityp wird nicht unterstützt: {{path}}",
+    "unsupportedLayout": "RapidLocate kann die Position nicht selbst in {{path}} schreiben ({{detail}}); ExifTool kann es.",
+    "unreadableMetadata": "Die Fotodaten in {{path}} konnten nicht gelesen werden: {{detail}}",
+    "unreadableTrack": "Der Track {{path}} konnte nicht gelesen werden: {{detail}}",
+    "unreadableSidecar": "{{path}} wurde nicht geändert, weil die Datei nicht lesbar ist: {{detail}}",
+    "changedMeanwhile": "{{path}} wurde gleichzeitig von einem anderen Programm geändert und blieb so, wie es dieses geschrieben hat. Schreib noch einmal.",
+    "hardLinked": "{{path}} ist eine Datei unter mehreren Namen (Hardlinks). Sie blieb unverändert, weil Ersetzen die Namen trennen würde.",
+    "unreadableSession": "Die gespeicherte Sitzung konnte nicht wiederhergestellt werden ({{path}}): {{detail}}",
+    "unreadableJournal": "Das Protokoll des letzten Schreibens konnte nicht gelesen werden ({{path}}): {{detail}}",
+    "fileTooLarge": "{{path}} ist größer als {{limit}} MiB und wurde übersprungen",
+    "serviceUnavailable": "{{service}} ist nicht erreichbar: {{detail}}",
+    "serviceRejected": "{{service}} hat den API-Schlüssel nicht angenommen. Prüfe ihn in deinem {{service}}-Konto.",
+    "untrustedCertificate": "{{service}} verwendet ein Zertifikat, dem dein System nicht vertraut. Fingerabdruck (SHA-256): {{fingerprint}}",
+    "insecureUrl": "{{url}} ist nicht verschlüsselt. Nutze https:// – unverschlüsseltes http:// ist nur auf localhost oder im lokalen Netzwerk erlaubt.",
+    "keychainUnavailable": "Der Schlüsselbund des Systems ist nicht erreichbar, der API-Schlüssel kann daher nicht sicher gespeichert werden: {{detail}}",
+    "internal": "In RapidLocate ist ein Fehler aufgetreten. Details: {{detail}}",
+    "serviceTooOld": "{{service}} {{version}} ist zu alt – RapidLocate braucht {{minimum}} oder neuer.",
+    "toolFailed": "{{tool}} hat einen Fehler gemeldet: {{detail}}"
+  },
+  "coords": {
+    "n": "N",
+    "s": "S",
+    "e": "O",
+    "w": "W"
+  },
+  "search": {
+    "label": "Ort oder Koordinaten suchen",
+    "placeholder": "Ort, Adresse, Koordinaten oder Kartenlink",
+    "submit": "Suchen",
+    "privacy": "Orte und Adressen werden bei OpenStreetMap (Nominatim) gesucht – der Suchtext verlässt deinen Rechner. Koordinaten und Kartenlinks nicht.",
+    "searching": "Suche …",
+    "nothing": "Nichts gefunden.",
+    "results": "Suchergebnisse",
+    "coordinates": "Koordinaten",
+    "placeHere_one": "Hierhin setzen",
+    "placeHere_other": "{{count}} hierhin setzen"
+  },
+  "places": {
+    "title": "Orte und Privatsphäre-Zonen",
+    "hint": "Orte speicherst du in der Suche auf der Karte mit dem Stern. Gespeicherte Orte stehen beim Setzen von Hand oben; ein Ort kann auch Privatsphäre-Zone sein.",
+    "none": "Noch keine gespeicherten Orte.",
+    "saved": "Gespeicherte Orte",
+    "recent": "Zuletzt benutzt",
+    "zone": "Privatsphäre-Zone",
+    "isSaved": "Gespeicherter Ort",
+    "save": "{{name}} als Ort speichern",
+    "saveHint": "Als Ort speichern",
+    "name": "Name des Orts",
+    "remove": "{{name}} entfernen",
+    "radius": "Größe der Zone",
+    "within": "im Umkreis von {{radius}}",
+    "mode": "Was Fotos von dort bekommen",
+    "modes": {
+      "nearby": "Einen Punkt in der Nähe",
+      "omit": "Keinen Ort"
+    },
+    "modeHint": {
+      "nearby": "Alle Fotos der Zone bekommen einen zufälligen Punkt darin, mindestens den halben Umkreis vom Ort entfernt – nie die echte Stelle.",
+      "omit": "Fotos aus der Zone werden ohne Ort geschrieben."
+    },
+    "recentCount_one": "Ein zuletzt benutzter Ort ist gemerkt.",
+    "recentCount_other": "{{count}} zuletzt benutzte Orte sind gemerkt.",
+    "forgetRecent": "Vergessen"
+  },
+  "help": {
+    "title": "Hilfe",
+    "intro": "RapidLocate gibt Fotos ohne GPS ihren Ort – in drei Schritten. Alles passiert auf deinem Rechner; Fotos werden nur dort verändert, wo du es wählst.",
+    "open": {
+      "title": "1 · Fotos öffnen",
+      "body": "Wähle einen Ordner, zieh ihn ins Fenster oder wähle ein Album oder einen Zeitraum aus Immich. RapidLocate liest Aufnahmezeit, Kamera und einen Ort, den die Fotos schon haben."
+    },
+    "match": {
+      "title": "2 · Zuordnen",
+      "track": "Lade einen Track unter Quellen: GPX, KML, FIT, GeoJSON, NMEA, CSV, einen Export der Google-Timeline, Dawarich, Immich oder einen Ordner mit Handyfotos. Überlappen sich Quellen, gewinnt die obere.",
+      "clock": "Kamerauhren gehen selten genau. Zieh den Regler der Kamerauhr, bis die Pins auf dem Track liegen; mit Handyfotos im Ordner schlägt RapidLocate den Versatz vor.",
+      "scope": "Unter „Gilt für“ kann der Versatz je Kamera und je Tag verschieden sein.",
+      "byHand": "Kein Track? Wähle Fotos aus und suche einen Ort, füge Koordinaten oder einen Kartenlink ein oder klicke „Ort setzen“ und dann auf die Karte. Das Lasso wählt Fotos auf der Karte aus; „Zusammenfassen“ gibt ihnen einen Ort.",
+      "undo": "Jede Änderung lässt sich rückgängig machen und wiederholen; die Sitzung bleibt erhalten, bis du schreibst."
+    },
+    "apply": {
+      "title": "3 · Übernehmen",
+      "sidecar": "Die Orte kommen in XMP-Sidecars neben die Fotos, die RapidReady, RapidRAW, Lightroom und darktable lesen. RAW-Dateien bleiben unangetastet, wenn du nichts anderes wählst.",
+      "files": "Auf Wunsch bekommen JPEG, HEIC, DNG und TIFF den Ort auch in die Datei selbst, und wenn du willst auch RAW-Dateien. Das schreibt RapidLocate selbst; andere Formate brauchen ExifTool. Rückgängig stellt jede Datei genau so wieder her, wie sie war.",
+      "immich": "Fotos aus Immich bekommen ihren Ort in Immich zurück.",
+      "undo": "Das letzte Schreiben lässt sich mit einem Klick rückgängig machen, solange niemand die Dateien seitdem geändert hat."
+    },
+    "privacy": {
+      "title": "Datenschutz",
+      "local": "Nichts über deine Fotos verlässt deinen Rechner. Nur Kartenkacheln dessen, was du ansiehst, und dein Suchtext gehen an OpenStreetMap, und Punkte kommen von den Diensten, die du selbst verbindest.",
+      "zones": "Gespeicherte Orte können Privatsphäre-Zonen sein: Fotos von dort bekommen einen Punkt in der Nähe oder gar keinen Ort."
+    },
+    "keys": {
+      "title": "Tastatur",
+      "openFolder": "Ordner öffnen",
+      "settings": "Einstellungen",
+      "help": "Diese Hilfe",
+      "steps": "Zu Schritt 1, 2 oder 3",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "escape": "Lasso oder Ort setzen abbrechen; Dialog schließen"
+    },
+    "more": "Benutzerhandbuch und Kommandozeile: github.com/sebastian-xyz/RapidLocate (docs/guide.md)."
+  }
+}
