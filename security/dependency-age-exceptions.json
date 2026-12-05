@@ -11,23 +11,13 @@
       "expires": "2026-12-13"
     },
     {
-      "ecosystem": "cargo",
-      "name": "url",
-      "version": "2.5.9",
-      "replaces": "2.5.8",
-      "advisory": "RUSTSEC-2026-0592",
-      "reason": "Stack overflow in Url::origin() on nested blob: URLs (reqwest, Tauri). Diff 2.5.8 -> 2.5.9 reviewed on 2026-12-01: origin() follows the inner URL of blob: only for http/https/file (the fix), percent-encode sets aligned with the URL Standard, small refactorings, docs. Same maintainers (servo), no build script, no new dependencies.",
-      "expires": "2026-12-04"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "form_urlencoded",
-      "version": "1.2.3",
-      "replaces": "1.2.2",
-      "advisory": "RUSTSEC-2026-0592",
-      "requiredBy": "url@2.5.9",
-      "reason": "Required by the url 2.5.9 security fix (url depends on >=1.2.3). Diff reviewed on 2026-12-01: Serializer::for_suffix clamps the start position instead of panicking; nothing else. Same maintainers.",
-      "expires": "2026-12-04"
+      "ecosystem": "npm",
+      "name": "minimatch",
+      "version": "11.0.10",
+      "replaces": "11.0.9",
+      "advisory": "GHSA-3924-r96c-gp9w",
+      "reason": "Low: __proto__ key bypasses cache-key weighting in minimatch's shared matcher cache (affects 11.0.6..=11.0.9). Dev-only, pulled in by ESLint and typescript-eslint. Diff 11.0.9 -> 11.0.10 reviewed on 2026-12-05: copyOptions uses Object.create(null) and cachedMinimatch normalizes missing options; published via GitHub Actions trusted publisher (approved by isaacs), no install scripts, no new runtime dependencies.",
+      "expires": "2026-12-14"
     },
     {
       "ecosystem": "cargo",
