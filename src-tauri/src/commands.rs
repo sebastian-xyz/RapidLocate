@@ -90,16 +90,45 @@ pub fn forget_recent_folder(
     Ok(list)
 }
 
-/// Shows the native folder dialog; `None` if the user cancelled.
+/// Shows the native folder dialog starting in the parent of the most recently opened local
+/// folder; `None` if the user cancelled.
 #[tauri::command]
 pub async fn pick_folder(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> CmdResult<Option<OpenedFolder>> {
-    let Some(path) = choose_folder(app.dialog().file()).await? else {
+    let recent = settings::load_recent(&app);
+    let current = {
+        let ws = state.workspace();
+        ws.remote.is_none().then(|| ws.root.clone()).flatten()
+    };
+    let start_dir = blocking(move || start_directory(current.as_deref(), &recent)).await?;
+    let mut dialog = app.dialog().file();
+    if let Some(dir) = start_dir {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(path) = choose_folder(dialog).await? else {
         return Ok(None);
     };
     open(&app, &state, path).await.map(Some)
+}
+
+/// Starting directory for the folder picker: the existing parent directory of the currently
+/// open local folder or the most recently opened local folder (skipping Immich entries and
+/// unmounted paths).
+fn start_directory(current: Option<&Path>, recent: &[RecentFolder]) -> Option<PathBuf> {
+    let local_recent = recent
+        .iter()
+        .filter(|r| r.immich.is_none())
+        .map(|r| r.path.as_path());
+    current.into_iter().chain(local_recent).find_map(|path| {
+        let candidate = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            None => path,
+            _ => return None,
+        };
+        candidate.is_dir().then(|| candidate.to_path_buf())
+    })
 }
 
 /// Opens a folder the user dropped onto the window or opened before (recent list).
@@ -241,4 +270,68 @@ fn folder_name(root: &Path) -> String {
 
 fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rapidlocate_core::services::immich::{Collection, Selection};
+
+    fn recent_local(path: PathBuf) -> RecentFolder {
+        RecentFolder {
+            path,
+            name: "folder".into(),
+            photos: 1,
+            without_gps: 0,
+            opened_at: Timestamp::now(),
+            immich: None,
+        }
+    }
+
+    fn recent_immich() -> RecentFolder {
+        RecentFolder {
+            path: PathBuf::from("immich:album:1"),
+            name: "Album".into(),
+            photos: 1,
+            without_gps: 0,
+            opened_at: Timestamp::now(),
+            immich: Some(Collection {
+                service: "immich-1".into(),
+                selection: Selection::Album {
+                    id: "1".into(),
+                    name: "Album".into(),
+                },
+                without_position: false,
+                skip_track_devices: false,
+            }),
+        }
+    }
+
+    #[test]
+    fn folder_dialog_starts_in_parent_of_most_recent_local_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let trips = dir.path().join("Trips");
+        let lisbon = trips.join("Lisbon");
+        std::fs::create_dir_all(&lisbon).unwrap();
+
+        // Immich entries are skipped; the most recent local folder's parent is used.
+        let recent = vec![recent_immich(), recent_local(lisbon.clone())];
+        assert_eq!(start_directory(None, &recent), Some(trips.clone()));
+
+        // A currently open local folder takes precedence.
+        let other_parent = dir.path().join("Work");
+        let other = other_parent.join("Shoot");
+        std::fs::create_dir_all(&other).unwrap();
+        assert_eq!(
+            start_directory(Some(&other), &recent),
+            Some(other_parent.clone())
+        );
+
+        // Missing parents (e.g. ejected drive) fall through to the next existing one, or None.
+        let gone = dir.path().join("Ejected").join("DCIM");
+        let recent_with_gone = vec![recent_local(gone.clone()), recent_local(lisbon)];
+        assert_eq!(start_directory(None, &recent_with_gone), Some(trips));
+        assert_eq!(start_directory(None, &[recent_local(gone)]), None);
+        assert_eq!(start_directory(None, &[]), None);
+    }
 }
