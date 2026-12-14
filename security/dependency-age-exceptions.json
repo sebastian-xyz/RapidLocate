@@ -3,15 +3,6 @@
   "exceptions": [
     {
       "ecosystem": "npm",
-      "name": "cross-spawn",
-      "version": "7.1.2",
-      "replaces": "7.0.6",
-      "advisory": "GHSA-ghv9-86vm-4v8m",
-      "reason": "Critical: command injection on Windows when spawning batch files (affects >=7.0.0 <7.1.0). Dev-only, pulled in by ESLint. Diff 7.0.6 -> 7.1.2 reviewed on 2026-12-01: escaping changes in lib/ only, same sole maintainer, no install scripts, no new dependencies. 7.1.2 hardens the 7.1.0 fix further.",
-      "expires": "2026-12-13"
-    },
-    {
-      "ecosystem": "npm",
       "name": "minimatch",
       "version": "11.0.10",
       "replaces": "11.0.9",
@@ -21,21 +12,39 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "cookie",
-      "version": "0.18.3",
-      "replaces": "0.18.2",
-      "advisory": "RUSTSEC-2026-0594",
-      "reason": "Private cookie nonces could repeat after fork (pulled in by Tauri). Diff 0.18.2 -> 0.18.3 reviewed on 2026-12-01: the nonce comes from OsRng instead of thread_rng; one line. Same maintainer, no new dependencies.",
-      "expires": "2026-12-07"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "pin-project-lite",
       "version": "0.2.19",
       "replaces": "0.2.17",
       "advisory": "YANKED",
       "reason": "Soundness fixes for macro parsing (drop guarantee violation with project_replace + PinnedDrop and cfg-disabled PinnedDrop checks); 0.2.8..=0.2.18 were yanked on 2026-12-02 (pulled in by reqwest/tokio). Diff 0.2.17 -> 0.2.19 reviewed on 2026-12-02: declarative macro and test changes in src/lib.rs only, same sole maintainer (taiki-e), no build script, no runtime dependencies.",
       "expires": "2026-12-16"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "serde",
+      "version": "1.0.230",
+      "replaces": "1.0.229",
+      "advisory": "YANKED",
+      "reason": "serde 1.0.229 was yanked due to an MSRV mismatch with serde_derive (Rust 1.56 vs 1.71). Diff 1.0.229 -> 1.0.230 reviewed on 2026-12-14: raises rust-version to 1.71 and removes pre-1.71 cfg shims in build.rs and src/, same maintainer (dtolnay), no new dependencies.",
+      "expires": "2026-12-23"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "serde_core",
+      "version": "1.0.230",
+      "replaces": "1.0.229",
+      "advisory": "YANKED",
+      "reason": "serde_core 1.0.229 was yanked alongside serde 1.0.229 due to the Rust 1.56/1.71 MSRV mismatch. Diff 1.0.229 -> 1.0.230 reviewed on 2026-12-14: raises rust-version to 1.71 and drops pre-1.71 cfg shims, same maintainer (dtolnay), no new dependencies.",
+      "expires": "2026-12-23"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "serde_derive",
+      "version": "1.0.230",
+      "replaces": "1.0.229",
+      "advisory": "YANKED",
+      "reason": "serde_derive 1.0.229 was yanked alongside serde 1.0.229. Diff 1.0.229 -> 1.0.230 reviewed on 2026-12-14: drops #[automatically_derived] from inherent remote-derive impls in src/de.rs and src/ser.rs, same maintainer (dtolnay), no new dependencies.",
+      "expires": "2026-12-23"
     }
   ]
 }
