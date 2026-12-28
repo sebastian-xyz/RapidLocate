@@ -49,5 +49,7 @@ Core budgets live in `crates/rapidlocate-core/tests/budgets.rs` (opening 1,000 R
 ## Releasing
 
 1. Run `node scripts/set-version.mjs 1.2.3`, review `CHANGELOG.md`, commit, and merge.
-2. Tag `v1.2.3` and push. The release workflow builds all installers, `SHA256SUMS`, attestations, a draft release, and the container image.
-3. Verify the draft packages on each OS, then publish.
+2. Tag `v1.2.3` and push. The `release.yml` workflow runs full CI and supply-chain verification, builds all installers and the static CLI, rehearses and scans the container image, and creates a draft release with verified `SHA256SUMS` and build attestations.
+3. Verify the draft packages on each OS, then publish the release. Publishing triggers `publish-container.yml` to build, scan, push, and attest the GHCR container image.
+
+Note that Tauri's bundler fetches platform packaging helpers (`linuxdeploy` for AppImage, NSIS on Windows) at bundle time.

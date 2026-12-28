@@ -46,16 +46,47 @@ function Invoke-Step([string]$Program, [string[]]$Arguments) {
 
 $app = -not $CliOnly
 $cli = -not $AppOnly
+if (-not $app -and -not $cli) { Fail 'cannot combine -AppOnly and -CliOnly' }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 Write-Host "RapidLocate $version - Windows"
 
 if (-not $SkipChecks) {
-  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Fail "Node.js is missing (version $(Get-Content .nvmrc), from nodejs.org)"
+  if ($app) {
+    $wantNodeText = (Get-Content .nvmrc -Raw).Trim()
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+      Fail "Node.js is missing (version $wantNodeText, from nodejs.org)"
+    }
+    $haveNodeText = (node -p 'process.versions.node').Trim()
+    $enginesNode = (Get-Content package.json -Raw | ConvertFrom-Json).engines.node
+    $nodeCheck = @'
+const fs = require("node:fs");
+const parse = (v) => {
+  const m = v.trim().replace(/^v/, "").match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
+};
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const satisfies = (have, clause) => {
+  const c = clause.trim();
+  if (c.startsWith("^")) {
+    const base = parse(c.slice(1));
+    return base !== null && have[0] === base[0] && cmp(have, base) >= 0;
   }
-  $wantNode = [int](Get-Content .nvmrc)
-  $haveNode = [int](node -p "process.versions.node.split('.')[0]")
-  if ($haveNode -lt $wantNode) { Fail "Node.js $wantNode or newer is needed, found $(node -v)" }
+  if (c.startsWith(">=")) {
+    const base = parse(c.slice(2));
+    return base !== null && cmp(have, base) >= 0;
+  }
+  const base = parse(c);
+  return base !== null && cmp(have, base) === 0;
+};
+const have = parse(process.argv[1]);
+const range = JSON.parse(fs.readFileSync("package.json", "utf8")).engines.node;
+process.exit(have && range.split("||").some((clause) => satisfies(have, clause)) ? 0 : 1);
+'@
+    & node -e $nodeCheck $haveNodeText
+    if ($LASTEXITCODE -ne 0) {
+      Fail "Node.js matching $enginesNode is needed (pinned .nvmrc: $wantNodeText), found v$haveNodeText"
+    }
+  }
   if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     Fail 'Rust is missing: install rustup from https://rustup.rs (with the MSVC build tools)'
   }
@@ -63,6 +94,10 @@ if (-not $SkipChecks) {
 
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
+# Remove prior RapidLocate outputs so stale artifacts do not linger when reusing $Out.
+foreach ($pattern in @('SHA256SUMS', 'rapidlocate-*.exe', 'RapidLocate*.exe', 'RapidLocate*.msi')) {
+  Get-ChildItem -LiteralPath $Out -Filter $pattern -File -ErrorAction SilentlyContinue | Remove-Item -Force
+}
 $built = New-Object System.Collections.Generic.List[string]
 
 if ($app) {
@@ -91,6 +126,7 @@ if ($cli) {
   $built.Add($name)
 }
 
+if ($built.Count -eq 0) { Fail 'nothing was built' }
 # The format of sha256sum, with Unix line ends, so `sha256sum -c SHA256SUMS` checks it anywhere.
 $sums = foreach ($name in $built) {
   $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $Out $name)).Hash.ToLowerInvariant()

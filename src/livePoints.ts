@@ -35,29 +35,58 @@ void main() {
 /** Dot diameter in CSS pixels, as the filled part of the resting pins. */
 const SIZE = 12;
 
+/** Maximum latitude representable in Web Mercator (matching MapLibre). */
+export const MAX_MERCATOR_LATITUDE = 85.0511287798066;
+
+/** Maximum world copies rendered to either side of the viewport center copy. */
+const MAX_WORLD_COPY_RADIUS = 3;
+
 /**
  * Web Mercator x/y (0–1, as MapLibre's world coordinates) of `[lon, lat, kind]` triples,
  * relative to `origin` so that 32-bit floats stay exact to centimetres at any zoom.
- * Photos without a position (NaN) are left out. Returns `[x, y, kind]` triples.
+ * Photos without a finite position are left out. Returns `[x, y, kind]` triples.
  */
 export function packLivePoints(positions: Float64Array, origin: [number, number]): Float32Array {
+  if (!Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return new Float32Array(0);
   const out = new Float32Array(positions.length);
   let n = 0;
   for (let i = 0; i + 2 < positions.length; i += 3) {
     const lon = positions[i]!;
     const lat = positions[i + 1]!;
-    if (Number.isNaN(lon) || Number.isNaN(lat)) continue;
+    const kind = positions[i + 2]!;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat) || !Number.isFinite(kind)) continue;
     const [x, y] = mercator(lon, lat);
-    out[n++] = x - origin[0];
-    out[n++] = y - origin[1];
-    out[n++] = positions[i + 2]!;
+    const dx = x - origin[0];
+    const dy = y - origin[1];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+    out[n++] = dx;
+    out[n++] = dy;
+    out[n++] = kind;
   }
   return out.subarray(0, n);
 }
 
 export function mercator(lon: number, lat: number): [number, number] {
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return [(lon + 180) / 360, 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)];
+  const clampedLat = Math.max(-MAX_MERCATOR_LATITUDE, Math.min(MAX_MERCATOR_LATITUDE, lat));
+  const sin = Math.sin((clampedLat * Math.PI) / 180);
+  const y = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+  return [(lon + 180) / 360, Math.max(0, Math.min(1, y))];
+}
+
+/**
+ * Integer world-copy offsets covering `[west, east]` degrees of longitude,
+ * clamped around the viewport center copy so extreme zoom-out stays bounded.
+ */
+export function worldCopiesForBounds(west: number, east: number): number[] {
+  if (!Number.isFinite(west) || !Number.isFinite(east)) return [0];
+  const lo = Math.min(west, east);
+  const hi = Math.max(west, east);
+  const centerCopy = Math.floor(((lo + hi) / 2 + 180) / 360);
+  const minCopy = Math.max(centerCopy - MAX_WORLD_COPY_RADIUS, Math.floor((lo + 180) / 360));
+  const maxCopy = Math.min(centerCopy + MAX_WORLD_COPY_RADIUS, Math.floor((hi + 180) / 360));
+  const copies: number[] = [];
+  for (let copy = minCopy; copy <= maxCopy; copy++) copies.push(copy);
+  return copies;
 }
 
 /**
@@ -100,8 +129,19 @@ export class LivePointsLayer implements CustomLayerInterface {
 
   /** New positions from the slider; drawn with the next frame. */
   setPositions(positions: Float64Array) {
-    const first = positions.findIndex((v, i) => i % 3 === 0 && !Number.isNaN(v));
-    this.origin = first < 0 ? [0, 0] : mercator(positions[first]!, positions[first + 1]!);
+    let origin: [number, number] = [0, 0];
+    for (let i = 0; i + 2 < positions.length; i += 3) {
+      const lon = positions[i]!;
+      const lat = positions[i + 1]!;
+      const kind = positions[i + 2]!;
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || !Number.isFinite(kind)) continue;
+      const projected = mercator(lon, lat);
+      if (Number.isFinite(projected[0]) && Number.isFinite(projected[1])) {
+        origin = projected;
+        break;
+      }
+    }
+    this.origin = origin;
     this.points = packLivePoints(positions, this.origin);
     this.uploaded = false;
     this.map?.triggerRepaint();
@@ -119,6 +159,8 @@ export class LivePointsLayer implements CustomLayerInterface {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 12, 8);
     gl.bindVertexArray(null);
+    // Ensure existing points are uploaded to the freshly created GPU buffer after context restoration.
+    this.uploaded = false;
   }
 
   render(gl: WebGL2RenderingContext, options: CustomRenderMethodInput) {
@@ -132,13 +174,24 @@ export class LivePointsLayer implements CustomLayerInterface {
       this.uploaded = true;
     }
     const zoom = this.map?.getZoom() ?? 0;
-    const matrix = worldMatrix(options.modelViewProjectionMatrix, worldSize(zoom), this.origin[0], this.origin[1]);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'u_matrix'), false, matrix);
-    gl.uniform1f(gl.getUniformLocation(this.program, 'u_size'), SIZE * window.devicePixelRatio);
+    const scale = worldSize(zoom);
+    const bounds = this.map?.getBounds?.();
+    const copies =
+      bounds && this.map?.getRenderWorldCopies?.() !== false
+        ? worldCopiesForBounds(bounds.getWest(), bounds.getEast())
+        : [0];
+    const dpr = typeof globalThis.devicePixelRatio === 'number' ? globalThis.devicePixelRatio : 1;
+    const matrixLocation = gl.getUniformLocation(this.program, 'u_matrix');
+    gl.uniform1f(gl.getUniformLocation(this.program, 'u_size'), SIZE * dpr);
     gl.uniform3fv(gl.getUniformLocation(this.program, 'u_colors'), this.colors);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.POINTS, 0, count);
+    // Straight-alpha output composited onto MapLibre's premultiplied-alpha framebuffer.
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const copy of copies) {
+      const matrix = worldMatrix(options.modelViewProjectionMatrix, scale, this.origin[0] + copy, this.origin[1]);
+      gl.uniformMatrix4fv(matrixLocation, false, matrix);
+      gl.drawArrays(gl.POINTS, 0, count);
+    }
     gl.bindVertexArray(null);
   }
 
@@ -146,6 +199,9 @@ export class LivePointsLayer implements CustomLayerInterface {
     gl.deleteBuffer(this.buffer);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.program);
+    this.buffer = null;
+    this.vao = null;
+    this.program = null;
     this.map = null;
   }
 }

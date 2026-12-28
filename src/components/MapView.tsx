@@ -43,6 +43,145 @@ function rasterPaint(dark: boolean) {
     : { 'raster-brightness-max': 1, 'raster-saturation': 0, 'raster-contrast': 0 };
 }
 
+function applyRasterTheme(map: MlMap, dark: boolean) {
+  if (!map.getLayer('osm')) return;
+  for (const [name, value] of Object.entries(rasterPaint(dark))) {
+    map.setPaintProperty('osm', name as 'raster-brightness-max', value);
+  }
+}
+
+/** True once the base style has finished `_load()` and accepts `addSource`/`addLayer`. */
+export function isStyleReady(map: MlMap): boolean {
+  // During `style.load`, `osm` is already created and `addSource`/`addLayer` succeed,
+  // even while `isStyleLoaded()` can still be false until initial tiles update.
+  return Boolean(map.getLayer('osm') || map.isStyleLoaded());
+}
+
+export interface MapSyncState {
+  dark: boolean;
+  zones: GeoJSON.FeatureCollection;
+  line: GeoJSON.Feature;
+  photos: GeoJSON.FeatureCollection;
+  dragging: boolean;
+  livePositions: Float64Array | null;
+}
+
+/** Synchronizes resting layer visibility, HTML markers, and the live WebGL layer with drag state. */
+export function syncDraggingState(
+  map: MlMap,
+  liveLayer: Pick<LivePointsLayer, 'setPositions'>,
+  markers: Map<string, maplibregl.Marker>,
+  dragging: boolean,
+  livePositions: Float64Array | null,
+) {
+  const show = (layer: string, visible: boolean) => {
+    if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', visible ? 'visible' : 'none');
+  };
+  show('photo-points', !dragging);
+  show('photo-clusters', !dragging);
+  if (dragging) {
+    for (const m of markers.values()) m.remove();
+    markers.clear();
+    liveLayer.setPositions(livePositions ?? new Float64Array(0));
+  } else {
+    liveLayer.setPositions(new Float64Array(0));
+  }
+}
+
+/**
+ * Idempotently ensures all application sources/layers exist and applies the latest theme,
+ * GeoJSON data, and drag state. Safe to run on both initial `style.load` and subsequent
+ * style restorations after WebGL context loss or worker restart.
+ */
+export function ensureLayersAndSync(
+  map: MlMap,
+  liveLayer: LivePointsLayer,
+  markers: Map<string, maplibregl.Marker>,
+  state: MapSyncState,
+): boolean {
+  if (!isStyleReady(map)) return false;
+
+  if (!map.getSource('zones')) {
+    map.addSource('zones', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  }
+  if (!map.getLayer('zones-fill')) {
+    map.addLayer({
+      id: 'zones-fill',
+      type: 'fill',
+      source: 'zones',
+      paint: { 'fill-color': '#fbbf24', 'fill-opacity': 0.12 },
+    });
+  }
+  if (!map.getLayer('zones-line')) {
+    map.addLayer({
+      id: 'zones-line',
+      type: 'line',
+      source: 'zones',
+      paint: { 'line-color': '#fbbf24', 'line-width': 1.5, 'line-dasharray': [3, 2] },
+    });
+  }
+  if (!map.getSource('track')) {
+    map.addSource('track', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  }
+  if (!map.getLayer('track')) {
+    map.addLayer({
+      id: 'track',
+      type: 'line',
+      source: 'track',
+      paint: { 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.85 },
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+    });
+  }
+  if (!map.getSource('photos')) {
+    map.addSource('photos', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+      cluster: true,
+      clusterRadius: 40,
+      clusterMaxZoom: 17,
+    });
+  }
+  if (!map.getLayer('photo-clusters')) {
+    map.addLayer({
+      id: 'photo-clusters',
+      type: 'circle',
+      source: 'photos',
+      filter: ['has', 'point_count'],
+      paint: {
+        'circle-color': '#06b6d4',
+        'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24],
+        'circle-stroke-color': '#0c0c0e',
+        'circle-stroke-width': 2,
+      },
+    });
+  }
+  if (!map.getLayer(liveLayer.id)) {
+    // Plain points for the time slider: one WebGL draw call, updated every frame.
+    map.addLayer(liveLayer, map.getLayer('photo-points') ? 'photo-points' : undefined);
+  }
+  if (!map.getLayer('photo-points')) {
+    map.addLayer({
+      id: 'photo-points',
+      type: 'circle',
+      source: 'photos',
+      filter: ['!', ['has', 'point_count']],
+      paint: {
+        'circle-color': ['get', 'color'],
+        'circle-radius': 6,
+        'circle-stroke-color': '#0c0c0e',
+        'circle-stroke-width': 2,
+      },
+    });
+  }
+
+  applyRasterTheme(map, state.dark);
+  map.getSource<GeoJSONSource>('zones')?.setData(state.zones);
+  map.getSource<GeoJSONSource>('track')?.setData(state.line);
+  map.getSource<GeoJSONSource>('photos')?.setData(state.photos);
+  syncDraggingState(map, liveLayer, markers, state.dragging, state.livePositions);
+  return true;
+}
+
 function baseStyle(dark: boolean): StyleSpecification {
   return {
     version: 8,
@@ -143,6 +282,10 @@ export function MapView() {
     () => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: track?.line ?? [] }, properties: {} }),
     [track],
   );
+  const latestStateRef = useRef({ dark, zones, line, photos, dragging });
+  useEffect(() => {
+    latestStateRef.current = { dark, zones, line, photos, dragging };
+  }, [dark, zones, line, photos, dragging]);
 
   // Create the map once.
   useEffect(() => {
@@ -166,74 +309,29 @@ export function MapView() {
       },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.on('load', () => {
-      map.addSource('zones', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: 'zones-fill',
-        type: 'fill',
-        source: 'zones',
-        paint: { 'fill-color': '#fbbf24', 'fill-opacity': 0.12 },
+    const onStyleLoad = () => {
+      ensureLayersAndSync(map, live.current, markers.current, {
+        ...latestStateRef.current,
+        livePositions: useWorkflowStore.getState().livePositions,
       });
-      map.addLayer({
-        id: 'zones-line',
-        type: 'line',
-        source: 'zones',
-        paint: { 'line-color': '#fbbf24', 'line-width': 1.5, 'line-dasharray': [3, 2] },
-      });
-      map.addSource('track', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: 'track',
-        type: 'line',
-        source: 'track',
-        paint: { 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.85 },
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-      });
-      map.addSource('photos', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-        cluster: true,
-        clusterRadius: 40,
-        clusterMaxZoom: 17,
-      });
-      map.addLayer({
-        id: 'photo-clusters',
-        type: 'circle',
-        source: 'photos',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#06b6d4',
-          'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24],
-          'circle-stroke-color': '#0c0c0e',
-          'circle-stroke-width': 2,
-        },
-      });
-      // Plain points for the time slider: one WebGL draw call, updated every frame.
-      map.addLayer(live.current);
-      map.addLayer({
-        id: 'photo-points',
-        type: 'circle',
-        source: 'photos',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': ['get', 'color'],
-          'circle-radius': 6,
-          'circle-stroke-color': '#0c0c0e',
-          'circle-stroke-width': 2,
-        },
-      });
-    });
-    map.on('idle', () => {
+    };
+    const onIdle = () => {
       if (useWorkflowStore.getState().livePositions === null) syncMarkersRef.current(map);
-    });
+    };
+    map.on('style.load', onStyleLoad);
+    map.on('idle', onIdle);
+    if (isStyleReady(map)) onStyleLoad();
     mapRef.current = map;
     const currentMarkers = markers.current;
     return () => {
+      map.off('style.load', onStyleLoad);
+      map.off('idle', onIdle);
       currentMarkers.clear();
       map.remove();
       mapRef.current = null;
     };
-    // The map is created once; theme and data are applied by the effects below. MapLibre's
-    // own labels keep the language the map was created in, until the step is opened again.
+    // The map is created once; theme and data are applied by the effects below and on every `style.load`.
+    // MapLibre's own labels keep the language the map was created in, until the step is opened again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -333,27 +431,17 @@ export function MapView() {
   // Time slider: while dragging only the live layer, fed from the binary positions.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map?.getLayer('photo-points')) return;
-    const show = (layer: string, visible: boolean) =>
-      map.setLayoutProperty(layer, 'visibility', visible ? 'visible' : 'none');
-    show('photo-points', !dragging);
-    show('photo-clusters', !dragging);
-    if (dragging) {
-      for (const m of markers.current.values()) m.remove();
-      markers.current.clear();
-    } else {
-      live.current.setPositions(new Float64Array(0));
-    }
+    if (!map) return;
+    syncDraggingState(map, live.current, markers.current, dragging, useWorkflowStore.getState().livePositions);
   }, [dragging]);
-  useEffect(
-    () =>
-      useWorkflowStore.subscribe((state, previous) => {
-        if (state.livePositions && state.livePositions !== previous.livePositions) {
-          live.current.setPositions(state.livePositions);
-        }
-      }),
-    [],
-  );
+  useEffect(() => {
+    live.current.setPositions(useWorkflowStore.getState().livePositions ?? new Float64Array(0));
+    return useWorkflowStore.subscribe((state, previous) => {
+      if (state.livePositions !== previous.livePositions) {
+        live.current.setPositions(state.livePositions ?? new Float64Array(0));
+      }
+    });
+  }, []);
 
   useEffect(() => {
     syncMarkersRef.current = syncMarkers;
@@ -441,32 +529,24 @@ export function MapView() {
   // Theme.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map?.getLayer('osm')) return;
-    for (const [name, value] of Object.entries(rasterPaint(dark))) {
-      map.setPaintProperty('osm', name as 'raster-brightness-max', value);
-    }
+    if (!map) return;
+    applyRasterTheme(map, dark);
   }, [dark]);
 
   // Data, and the view to fit it when a folder or track arrives.
   useEffect(() => {
+    for (const m of markers.current.values()) m.remove();
+    markers.current.clear();
     const map = mapRef.current;
-    if (!map) return;
-    const apply = () => {
-      map.getSource<GeoJSONSource>('track')?.setData(line);
-      map.getSource<GeoJSONSource>('photos')?.setData(photos);
-      for (const m of markers.current.values()) m.remove();
-      markers.current.clear();
-    };
-    if (map.getSource('photos')) apply();
-    else map.once('load', apply); // runs after the sources are added above
+    if (!map || !map.getSource('photos')) return;
+    map.getSource<GeoJSONSource>('track')?.setData(line);
+    map.getSource<GeoJSONSource>('photos')?.setData(photos);
   }, [line, photos]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    const apply = () => map.getSource<GeoJSONSource>('zones')?.setData(zones);
-    if (map.getSource('zones')) apply();
-    else map.once('load', apply);
+    if (!map || !map.getSource('zones')) return;
+    map.getSource<GeoJSONSource>('zones')?.setData(zones);
   }, [zones]);
 
   const boundsKey = `${folder?.root ?? ''}|${track?.sources.map((s) => s.key).join(',') ?? ''}|${photos.features.length > 0}`;

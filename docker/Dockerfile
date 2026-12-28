@@ -5,8 +5,9 @@
 #   docker build -t rapidlocate-cli docker/
 # Alpine for ExifTool (other raw formats with --embed-raw) and the CA certificates the online
 # services need.
-# Dependabot keeps the base image current, 14 days after release.
-FROM alpine:3.22
+# Digest-pinned for reproducibility; Dependabot keeps it current (14-day cooldown) and
+# CI/publish scans the built image with Trivy before pushing to GHCR.
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
 RUN apk add --no-cache ca-certificates exiftool \
     && addgroup -S -g 1000 rapidlocate \

@@ -41,6 +41,24 @@ export function parseCargoLock(text) {
   return dedupe(entries);
 }
 
+/** Dependency graph edges from Cargo.lock (`cargo:name@version` -> Set of dependency crate names). */
+export function parseCargoGraph(text) {
+  const graph = new Map();
+  for (const block of text.split(/^\[\[package\]\]\s*$/m).slice(1)) {
+    const field = (name) => block.match(new RegExp(`^${name} = "([^"]*)"`, 'm'))?.[1];
+    if (field('source') !== CRATES_IO_SOURCE) continue;
+    const deps = new Set();
+    const depsMatch = block.match(/^dependencies = \[([\s\S]*?)\]/m);
+    if (depsMatch) {
+      for (const m of depsMatch[1].matchAll(/"([^"]+)"/g)) {
+        deps.add(m[1].split(/\s+/)[0]);
+      }
+    }
+    graph.set(key({ ecosystem: 'cargo', name: field('name'), version: field('version') }), deps);
+  }
+  return graph;
+}
+
 /** Registry packages from an npm lockfile (v2/v3). Fails closed on non-registry sources
  * (tarballs, git URLs, alternate registries) and resolves npm aliases via `pkg.name`. */
 export function parsePackageLock(text) {
@@ -59,6 +77,34 @@ export function parsePackageLock(text) {
   return dedupe(entries);
 }
 
+/** Dependency graph edges from package-lock.json (`npm:name@version` -> Set of dependency names). */
+export function parsePackageLockGraph(text) {
+  const lock = JSON.parse(text);
+  const graph = new Map();
+  for (const [path, pkg] of Object.entries(lock.packages ?? {})) {
+    if (!path.includes('node_modules/') || pkg.link || pkg.inBundle) continue;
+    const pathName = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    const name = pkg.name ?? pathName;
+    const k = key({ ecosystem: 'npm', name, version: pkg.version });
+    let deps = graph.get(k);
+    if (!deps) {
+      deps = new Set();
+      graph.set(k, deps);
+    }
+    for (const group of [pkg.dependencies, pkg.optionalDependencies, pkg.devDependencies]) {
+      for (const [depName, spec] of Object.entries(group ?? {})) {
+        deps.add(depName);
+        if (typeof spec === 'string' && spec.startsWith('npm:')) {
+          const target = spec.slice(4);
+          const at = target.lastIndexOf('@');
+          deps.add(at > 0 ? target.slice(0, at) : target);
+        }
+      }
+    }
+  }
+  return graph;
+}
+
 function dedupe(entries) {
   return [...new Map(entries.map((e) => [key(e), e])).values()];
 }
@@ -67,6 +113,14 @@ function dedupe(entries) {
 export function newEntries(current, base) {
   const known = new Set(base.map(key));
   return current.filter((e) => !known.has(key(e)));
+}
+
+/** Entries to check when comparing against a base ref: newly added/changed entries plus any
+ * currently locked entries referenced by either the base or current exception lists. */
+export function entriesToCheck(current, base, exceptions = [], baseExceptions = []) {
+  const referenced = new Set([...exceptions, ...baseExceptions].map(key));
+  const fromExceptions = current.filter((e) => referenced.has(key(e)));
+  return dedupe([...newEntries(current, base), ...fromExceptions]);
 }
 
 // ---------------------------------------------------------------- versions
@@ -98,39 +152,122 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** npm-style range check: comparators (`>=1.2.0 <2.0.0`), `||`, hyphen ranges, and the
- * caret and tilde forms of npm and Cargo (`^1.2.3`, `~1.2`, Cargo's bare `1.2.3` and `,`). */
-export function satisfies(version, range) {
+/**
+ * Evaluates whether `version` satisfies a SemVer `range` using ecosystem-specific semantics:
+ * - `npm` (default): bare full versions (`1.2.3`) are exact (`=1.2.3`); partial versions and
+ *   x-ranges (`1.2`, `1.2.x`, `1.x`, `*`) expand to bounded ranges; hyphen ranges (`a - b`)
+ *   treat partial upper bounds as exclusive upper increments (`1.2.3 - 2.3` -> `>=1.2.3 <2.4.0`).
+ * - `cargo`: bare versions without wildcards (`1.2.3`, `1.2`, `1`) use Cargo caret semantics
+ *   (`^1.2.3`, `^1.2`, `^1`), while `=1.2.3` is exact and explicit wildcards (`1.2.*`) are bounded.
+ */
+export function satisfies(version, range, ecosystem = 'npm') {
+  const [vCore, vPre] = version.split('+')[0].split(/-(.*)/s);
+  const vNums = vCore.split('.').map(Number);
+  const hasPre = Boolean(vPre);
   return range.split('||').some((alternative) => {
-    const text = alternative.trim().replace(/^(\S+)\s+-\s+(\S+)$/, '>=$1 <=$2');
-    if (text === '' || text === '*') return true;
-    return expandShorthands(text).every((comparator) => {
-      const [, op = '=', bound] = comparator.match(/^(>=|<=|>|<|=)?v?(.+)$/) ?? [];
+    const text = alternative.trim();
+    if (text === '') return !hasPre;
+    const comparators = expandAlternative(text, ecosystem);
+    if (comparators === null) return false;
+    let preAllowed = !hasPre;
+    for (const comparator of comparators) {
+      const [, op = '=', bound] = comparator.match(/^(>=|<=|>|<|=)v?(.+)$/) ?? [];
+      if (!bound) return false;
       const c = compareVersions(version, bound);
-      return { '>=': c >= 0, '<=': c <= 0, '>': c > 0, '<': c < 0, '=': c === 0 }[op];
-    });
+      const ok = { '>=': c >= 0, '<=': c <= 0, '>': c > 0, '<': c < 0, '=': c === 0 }[op] ?? false;
+      if (!ok) return false;
+      if (hasPre && !preAllowed) {
+        const [bCore, bPre] = bound.split('+')[0].split(/-(.*)/s);
+        if (bPre) {
+          const bNums = bCore.split('.').map(Number);
+          if (bNums[0] === vNums[0] && bNums[1] === vNums[1] && bNums[2] === vNums[2]) preAllowed = true;
+        }
+      }
+    }
+    return preAllowed;
   });
 }
 
-/** Comparators for one alternative, with `^x.y.z`, `~x.y.z` and bare versions spelled out. */
-function expandShorthands(text) {
-  return text
-    .replace(/(>=|<=|>|<|=)\s+/g, '$1')
+function parsePartial(raw) {
+  const m = raw.match(/^v?(\d+|[*xX])(?:\.(\d+|[*xX]))?(?:\.(\d+|[*xX]))?(-[\w.-]+)?(?:\+[\w.-]+)?$/);
+  if (!m) return null;
+  const isWild = (part) => part === '*' || part === 'x' || part === 'X';
+  const hasWildcard = isWild(m[1]) || isWild(m[2]) || isWild(m[3]);
+  const major = isWild(m[1]) ? undefined : Number(m[1]);
+  const minor = major === undefined || m[2] === undefined || isWild(m[2]) ? undefined : Number(m[2]);
+  const patch = minor === undefined || m[3] === undefined || isWild(m[3]) ? undefined : Number(m[3]);
+  const pre = patch !== undefined && m[4] ? m[4] : '';
+  return { major, minor, patch, pre, hasWildcard };
+}
+
+function expandAlternative(text, ecosystem) {
+  const hyphen = text.match(/^(\S+)\s+-\s+(\S+)$/);
+  if (hyphen) {
+    const lo = parsePartial(hyphen[1]);
+    const hi = parsePartial(hyphen[2]);
+    if (!lo || !hi) return null;
+    const out = [];
+    if (lo.major !== undefined) out.push(`>=${lo.major}.${lo.minor ?? 0}.${lo.patch ?? 0}${lo.pre}`);
+    if (hi.major !== undefined) {
+      if (hi.minor === undefined) out.push(`<${hi.major + 1}.0.0`);
+      else if (hi.patch === undefined) out.push(`<${hi.major}.${hi.minor + 1}.0`);
+      else out.push(`<=${hi.major}.${hi.minor}.${hi.patch}${hi.pre}`);
+    }
+    return out;
+  }
+
+  const parts = text
+    .replace(/(>=|<=|>|<|=|\^|~)\s+/g, '$1')
     .split(/[\s,]+/)
-    .filter(Boolean)
-    .flatMap((part) => {
-      const short = part.match(/^([\^~]?)v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.]+)?$/);
-      if (!short) return [part];
-      const [, op, major, minor, patch, pre = ''] = short;
-      const [a, b, c] = [Number(major), minor === undefined ? undefined : Number(minor), patch];
-      const lower = `>=${a}.${b ?? 0}.${c ?? 0}${pre}`;
-      if (op === '~') return [lower, b === undefined ? `<${a + 1}.0.0` : `<${a}.${b + 1}.0`];
-      // A bare version is exact in npm but a caret requirement in Cargo; both mean "compatible"
-      // here, which is what the requirement checks need.
-      if (a > 0 || b === undefined) return [lower, `<${a + 1}.0.0`];
-      if (b > 0 || c === undefined) return [lower, `<0.${b + 1}.0`];
-      return [lower, `<0.0.${Number(c) + 1}`];
-    });
+    .filter(Boolean);
+  const out = [];
+  for (const part of parts) {
+    const expanded = expandComparator(part, ecosystem);
+    if (expanded === null) return null;
+    out.push(...expanded);
+  }
+  return out;
+}
+
+function expandComparator(part, ecosystem) {
+  const m = part.match(/^(>=|<=|>|<|=|\^|~)?(.+)$/);
+  if (!m) return null;
+  const [, op = '', rawVer] = m;
+  const parsed = parsePartial(rawVer);
+  if (!parsed) return null;
+  const { major: a, minor: b, patch: c, pre, hasWildcard } = parsed;
+
+  if (op === '>=') return a === undefined ? [] : [`>=${a}.${b ?? 0}.${c ?? 0}${pre}`];
+  if (op === '<') return a === undefined ? null : [`<${a}.${b ?? 0}.${c ?? 0}${pre}`];
+  if (op === '<=') {
+    if (a === undefined) return [];
+    if (b === undefined) return [`<${a + 1}.0.0`];
+    if (c === undefined) return [`<${a}.${b + 1}.0`];
+    return [`<=${a}.${b}.${c}${pre}`];
+  }
+  if (op === '>') {
+    if (a === undefined) return null;
+    if (b === undefined) return [`>=${a + 1}.0.0`];
+    if (c === undefined) return [`>=${a}.${b + 1}.0`];
+    return [`>${a}.${b}.${c}${pre}`];
+  }
+  if (op === '~') {
+    if (a === undefined) return [];
+    const lower = `>=${a}.${b ?? 0}.${c ?? 0}${pre}`;
+    return [lower, b === undefined ? `<${a + 1}.0.0` : `<${a}.${b + 1}.0`];
+  }
+  if (op === '^' || (op === '' && ecosystem === 'cargo' && !hasWildcard)) {
+    if (a === undefined) return [];
+    const lower = `>=${a}.${b ?? 0}.${c ?? 0}${pre}`;
+    if (a > 0 || b === undefined) return [lower, `<${a + 1}.0.0`];
+    if (b > 0 || c === undefined) return [lower, `<0.${b + 1}.0`];
+    return [lower, `<0.0.${c + 1}`];
+  }
+  // Exact (`=`) or npm bare version / x-range (and explicit Cargo wildcards like `1.2.*`).
+  if (a === undefined) return [];
+  if (b === undefined) return [`>=${a}.0.0`, `<${a + 1}.0.0`];
+  if (c === undefined) return [`>=${a}.${b}.0`, `<${a}.${b + 1}.0`];
+  return [`=${a}.${b}.${c}${pre}`];
 }
 
 /** Whether `version` is affected according to one OSV `affected` entry. */
@@ -248,9 +385,20 @@ export async function verifyException(
   ex,
   fetchJson = defaultFetchJson,
   exceptions = [],
-  { minDays = DEFAULT_MIN_DAYS, now = new Date() } = {},
+  { minDays = DEFAULT_MIN_DAYS, now = new Date(), baseKeys = null, currentKeys = null, currentGraph = null } = {},
 ) {
-  if (ex.requiredBy) return verifyRequired(ex, fetchJson, exceptions, { minDays, now });
+  if (baseKeys) {
+    const targetKey = key(ex);
+    const replacesKey = key({ ecosystem: ex.ecosystem, name: ex.name, version: ex.replaces });
+    // Only require `replaces` in the base lockfile when `ex.version` is newly introduced,
+    // so exception-only edits for an already-locked package do not fail spuriously.
+    if (!baseKeys.has(targetKey) && !baseKeys.has(replacesKey)) {
+      return { ok: false, reason: `replaces ${ex.replaces} was not present in the base lockfile` };
+    }
+  }
+  if (ex.requiredBy) {
+    return verifyRequired(ex, fetchJson, exceptions, { minDays, now, baseKeys, currentKeys, currentGraph });
+  }
   if (ex.ecosystem === 'npm') {
     const body = JSON.stringify({ [ex.name]: [ex.replaces, ex.version] });
     const data = await fetchJson(`${NPM_REGISTRY}-/npm/v1/security/advisories/bulk`, {
@@ -262,8 +410,8 @@ export async function verifyException(
     if (!advisory) return { ok: false, reason: `${ex.advisory} not found for ${ex.name}` };
     return judge(
       ex,
-      satisfies(ex.replaces, advisory.vulnerable_versions),
-      satisfies(ex.version, advisory.vulnerable_versions),
+      satisfies(ex.replaces, advisory.vulnerable_versions, 'npm'),
+      satisfies(ex.version, advisory.vulnerable_versions, 'npm'),
     );
   }
   if (ex.advisory === 'YANKED') {
@@ -306,6 +454,17 @@ export async function verifyException(
 async function verifyRequired(ex, fetchJson, exceptions, opts) {
   const at = ex.requiredBy.lastIndexOf('@');
   const [name, version] = [ex.requiredBy.slice(0, at), ex.requiredBy.slice(at + 1)];
+  const parentKey = key({ ecosystem: ex.ecosystem, name, version });
+  if (opts.currentKeys && !opts.currentKeys.has(parentKey)) {
+    return { ok: false, reason: `requiredBy ${ex.requiredBy} is not present in the current lockfile` };
+  }
+  if (opts.currentGraph) {
+    const deps = opts.currentGraph.get(parentKey);
+    if (!deps) return { ok: false, reason: `requiredBy ${ex.requiredBy} is not present in the current lockfile` };
+    if (!deps.has(ex.name)) {
+      return { ok: false, reason: `${ex.requiredBy} does not depend on ${ex.name} in the current lockfile` };
+    }
+  }
   const fix = exceptions.find(
     (x) => x.ecosystem === ex.ecosystem && x.name === name && x.version === version && !x.requiredBy,
   );
@@ -316,9 +475,9 @@ async function verifyRequired(ex, fetchJson, exceptions, opts) {
   if (!verdict.ok) return { ok: false, reason: `the fix it is required by is not verified: ${verdict.reason}` };
   const req = await requirement(ex.ecosystem, fix, ex.name, fetchJson);
   if (!req) return { ok: false, reason: `${ex.requiredBy} does not depend on ${ex.name}` };
-  if (satisfies(ex.replaces, req))
+  if (satisfies(ex.replaces, req, ex.ecosystem))
     return { ok: false, reason: `${ex.requiredBy} also accepts ${ex.replaces} (${req})` };
-  if (!satisfies(ex.version, req))
+  if (!satisfies(ex.version, req, ex.ecosystem))
     return { ok: false, reason: `${ex.requiredBy} does not accept ${ex.version} (${req})` };
   return { ok: true };
 }
@@ -342,10 +501,17 @@ export async function checkDependencies({
   fetchJson = defaultFetchJson,
   cache = new Map(),
   pause = () => Promise.resolve(),
+  baseEntries,
+  currentEntries,
+  currentGraph = null,
+  checkUnused = false,
 }) {
   const problems = validateExceptions(exceptions);
   const active = exceptions.filter((ex) => new Date(`${ex.expires}T23:59:59Z`) >= now);
   const staleExceptions = exceptions.filter((ex) => !active.includes(ex));
+  const baseKeys = baseEntries ? new Set(baseEntries.map(key)) : null;
+  const currentKeys = currentEntries ? new Set(currentEntries.map(key)) : null;
+  const matureKeys = new Set();
   const tooYoung = [];
   const excused = [];
   const deprecated = [];
@@ -360,7 +526,10 @@ export async function checkDependencies({
       cache.set(key(entry), published);
     }
     const ageDays = (now - published) / DAY_MS;
-    if (ageDays >= minDays) continue;
+    if (ageDays >= minDays) {
+      matureKeys.add(key(entry));
+      continue;
+    }
 
     const finding = { ...entry, published: published.toISOString(), ageDays: Math.floor(ageDays) };
     const ex = active.find(
@@ -372,14 +541,49 @@ export async function checkDependencies({
     }
     let verdict;
     try {
-      verdict = await verifyException(ex, fetchJson, active, { minDays, now });
+      verdict = await verifyException(ex, fetchJson, active, { minDays, now, baseKeys, currentKeys, currentGraph });
     } catch (err) {
       verdict = { ok: false, reason: `advisory lookup failed (${err.message}); exceptions fail closed` };
     }
     if (verdict.ok) excused.push({ ...finding, advisory: ex.advisory });
     else tooYoung.push({ ...finding, exceptionRejected: verdict.reason });
   }
+
+  if (checkUnused) {
+    const lockedKeys = currentKeys ?? new Set(entries.map(key));
+    const neededParents = new Set();
+    for (const ex of active) {
+      if (ex.requiredBy && ex.ecosystem && ex.name && ex.version) {
+        const childKey = key(ex);
+        if (lockedKeys.has(childKey) && !matureKeys.has(childKey)) {
+          neededParents.add(`${ex.ecosystem}:${ex.requiredBy}`);
+        }
+      }
+    }
+    for (const ex of active) {
+      if (!ex.ecosystem || !ex.name || !ex.version) continue;
+      const exKey = key(ex);
+      if (!lockedKeys.has(exKey)) {
+        problems.push(`unused exception for ${ex.ecosystem} ${ex.name}@${ex.version}: not present in lockfiles`);
+      } else if (matureKeys.has(exKey) && !neededParents.has(exKey)) {
+        problems.push(
+          `unused exception for ${ex.ecosystem} ${ex.name}@${ex.version}: package already meets the ${minDays}-day cooldown`,
+        );
+      }
+    }
+  }
+
   return { tooYoung, excused, deprecated, staleExceptions, problems };
+}
+
+/** Whether a checkDependencies() result represents a failing check. */
+export function hasFailures(result) {
+  return (
+    result.tooYoung.length > 0 ||
+    result.problems.length > 0 ||
+    result.deprecated.length > 0 ||
+    result.staleExceptions.length > 0
+  );
 }
 
 // ---------------------------------------------------------------- CLI
@@ -412,19 +616,42 @@ async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const args = parseArgs(process.argv.slice(2));
   const lockfiles = [
-    ['Cargo.lock', parseCargoLock],
-    ['package-lock.json', parsePackageLock],
+    ['Cargo.lock', parseCargoLock, parseCargoGraph],
+    ['package-lock.json', parsePackageLock, parsePackageLockGraph],
   ];
 
-  let entries = [];
-  for (const [file, parse] of lockfiles) {
-    const current = existsSync(join(root, file)) ? parse(readFileSync(join(root, file), 'utf8')) : [];
-    const baseText = args.base ? gitShow(root, args.base, file) : null;
-    entries.push(...(args.base && baseText ? newEntries(current, parse(baseText)) : current));
+  const currentEntries = [];
+  const baseEntries = args.base ? [] : undefined;
+  const currentGraph = new Map();
+  for (const [file, parse, parseGraph] of lockfiles) {
+    const filePath = join(root, file);
+    if (existsSync(filePath)) {
+      const text = readFileSync(filePath, 'utf8');
+      currentEntries.push(...parse(text));
+      for (const [k, deps] of parseGraph(text)) {
+        const existing = currentGraph.get(k);
+        if (existing) {
+          for (const d of deps) existing.add(d);
+        } else {
+          currentGraph.set(k, new Set(deps));
+        }
+      }
+    }
+    if (args.base) {
+      const baseText = gitShow(root, args.base, file);
+      if (baseText) baseEntries.push(...parse(baseText));
+    }
   }
 
-  const exceptionsFile = join(root, 'security', 'dependency-age-exceptions.json');
-  const exceptions = existsSync(exceptionsFile) ? JSON.parse(readFileSync(exceptionsFile, 'utf8')).exceptions : [];
+  const exceptionsRelPath = 'security/dependency-age-exceptions.json';
+  const exceptionsFile = join(root, exceptionsRelPath);
+  const exceptions = existsSync(exceptionsFile)
+    ? (JSON.parse(readFileSync(exceptionsFile, 'utf8')).exceptions ?? [])
+    : [];
+  const baseExceptionsText = args.base ? gitShow(root, args.base, exceptionsRelPath) : null;
+  const baseExceptions = baseExceptionsText ? (JSON.parse(baseExceptionsText).exceptions ?? []) : [];
+
+  const entries = args.base ? entriesToCheck(currentEntries, baseEntries, exceptions, baseExceptions) : currentEntries;
 
   const cacheFile = join(root, '.cache', 'dependency-age.json');
   const cache = new Map(
@@ -440,6 +667,10 @@ async function main() {
     minDays: args.minDays,
     cache,
     pause: () => new Promise((r) => setTimeout(r, 1000)),
+    baseEntries,
+    currentEntries,
+    currentGraph,
+    checkUnused: true,
   });
 
   mkdirSync(dirname(cacheFile), { recursive: true });
@@ -452,7 +683,7 @@ async function main() {
   for (const e of result.excused)
     console.log(`! ${e.ecosystem} ${e.name}@${e.version} is ${e.ageDays} days old, allowed: fixes ${e.advisory}`);
   for (const ex of result.staleExceptions)
-    console.warn(`• exception for ${ex.name}@${ex.version} expired on ${ex.expires}: remove it`);
+    console.error(`✗ exception for ${ex.name}@${ex.version} expired on ${ex.expires}: remove it`);
   for (const e of result.tooYoung) {
     console.error(
       `✗ ${e.ecosystem} ${e.name}@${e.version} is only ${e.ageDays} days old (published ${e.published.slice(0, 10)})${e.exceptionRejected ? ` – exception rejected: ${e.exceptionRejected}` : ''}`,
@@ -460,7 +691,7 @@ async function main() {
   }
   for (const e of result.deprecated)
     console.error(`✗ npm ${e.name}@${e.version} is deprecated (unmaintained): ${e.message}`);
-  const failed = result.tooYoung.length > 0 || result.problems.length > 0 || result.deprecated.length > 0;
+  const failed = hasFailures(result);
   console.log(failed ? 'Dependency age check failed.' : 'Dependency age check passed.');
   process.exitCode = failed ? 1 : 0;
 }

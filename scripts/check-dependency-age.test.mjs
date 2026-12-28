@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   checkDependencies,
   compareVersions,
+  entriesToCheck,
+  hasFailures,
   isAffectedByOsv,
   newEntries,
+  parseCargoGraph,
   parseCargoLock,
   parsePackageLock,
+  parsePackageLockGraph,
   satisfies,
   validateExceptions,
   verifyException,
@@ -85,6 +89,56 @@ describe('lockfile parsing', () => {
     const base = [{ ecosystem: 'npm', name: 'react', version: '19.3.0' }];
     expect(newEntries(parsePackageLock(PACKAGE_LOCK), base)).toHaveLength(2);
   });
+
+  it('re-checks locked entries referenced by removed or changed exceptions', () => {
+    const current = [
+      { ecosystem: 'npm', name: 'react', version: '19.3.1' },
+      { ecosystem: 'npm', name: 'cross-spawn', version: '7.1.2' },
+    ];
+    const base = [...current];
+    const oldEx = [{ ecosystem: 'npm', name: 'cross-spawn', version: '7.1.2' }];
+    const absentEx = [{ ecosystem: 'npm', name: 'not-installed', version: '1.0.0' }];
+    // Exception removed without touching lockfile: cross-spawn@7.1.2 must still be re-checked.
+    expect(entriesToCheck(current, base, [], oldEx)).toEqual([
+      { ecosystem: 'npm', name: 'cross-spawn', version: '7.1.2' },
+    ]);
+    // Exception modified or added for locked package: deduplicated and absent packages ignored.
+    expect(entriesToCheck(current, base, [...oldEx, ...absentEx], oldEx)).toEqual([
+      { ecosystem: 'npm', name: 'cross-spawn', version: '7.1.2' },
+    ]);
+  });
+
+  it('parses Cargo.lock and package-lock.json dependency graphs', () => {
+    const cargoLock = `
+version = 4
+
+[[package]]
+name = "url"
+version = "2.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "form_urlencoded 1.2.3",
+ "idna",
+]
+`;
+    const cargoGraph = parseCargoGraph(cargoLock);
+    expect([...cargoGraph.get('cargo:url@2.5.9')]).toEqual(['form_urlencoded', 'idna']);
+
+    const pkgLock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'app' },
+        'node_modules/parent': {
+          version: '2.0.0',
+          resolved: 'https://registry.npmjs.org/parent/-/parent-2.0.0.tgz',
+          dependencies: { child: '^1.0.0', alias: 'npm:real-dep@^3.0.0' },
+          optionalDependencies: { opt: '^1.0.0' },
+        },
+      },
+    });
+    const npmGraph = parsePackageLockGraph(pkgLock);
+    expect([...npmGraph.get('npm:parent@2.0.0')]).toEqual(['child', 'alias', 'real-dep', 'opt']);
+  });
 });
 
 describe('versions and ranges', () => {
@@ -100,17 +154,55 @@ describe('versions and ranges', () => {
     expect(satisfies('7.1.2', '>=7.0.0 <7.1.0')).toBe(false);
     expect(satisfies('6.0.5', '<6.0.6 || >=7.0.0 <7.0.5')).toBe(true);
     expect(satisfies('2.5.0', '2.0.0 - 2.4.9')).toBe(false);
+    // Partial hyphen upper bounds expand to exclusive next minor/major.
+    expect(satisfies('2.3.5', '1.2.3 - 2.3', 'npm')).toBe(true);
+    expect(satisfies('2.4.0', '1.2.3 - 2.3', 'npm')).toBe(false);
+    expect(satisfies('2.9.9', '1.2.3 - 2', 'npm')).toBe(true);
+    expect(satisfies('3.0.0', '1.2.3 - 2', 'npm')).toBe(false);
+    // Bare full version in npm is exact, not caret.
+    expect(satisfies('1.5.0', '1.2.3', 'npm')).toBe(false);
+    expect(satisfies('1.2.3', '1.2.3', 'npm')).toBe(true);
+    // Partial bare versions and x-ranges in npm.
+    expect(satisfies('1.2.9', '1.2.x', 'npm')).toBe(true);
+    expect(satisfies('1.3.0', '1.2.x', 'npm')).toBe(false);
+    expect(satisfies('1.2.5', '1.2.*', 'npm')).toBe(true);
+    expect(satisfies('1.2.5', '1.2', 'npm')).toBe(true);
+    expect(satisfies('1.3.0', '1.2', 'npm')).toBe(false);
+    expect(satisfies('1.9.0', '1.x', 'npm')).toBe(true);
+    expect(satisfies('2.0.0', '1.x', 'npm')).toBe(false);
+    expect(satisfies('9.9.9', '*', 'npm')).toBe(true);
   });
 
   it('evaluates caret, tilde and Cargo requirements', () => {
-    expect(satisfies('1.2.3', '^1.2.3')).toBe(true);
-    expect(satisfies('1.9.0', '1.2.3')).toBe(true);
-    expect(satisfies('2.0.0', '^1.2.3')).toBe(false);
-    expect(satisfies('1.2.2', '^1.2.3')).toBe(false);
-    expect(satisfies('0.3.1', '^0.3')).toBe(true);
-    expect(satisfies('0.4.0', '^0.3.1')).toBe(false);
-    expect(satisfies('1.3.0', '~1.2.3')).toBe(false);
-    expect(satisfies('1.5.0', '>=1.2, <2')).toBe(true);
+    expect(satisfies('1.2.3', '^1.2.3', 'cargo')).toBe(true);
+    expect(satisfies('1.5.0', '1.2.3', 'cargo')).toBe(true);
+    expect(satisfies('1.9.0', '1.2.3', 'cargo')).toBe(true);
+    expect(satisfies('1.5.0', '1.2', 'cargo')).toBe(true);
+    expect(satisfies('1.5.0', '=1.2.3', 'cargo')).toBe(false);
+    expect(satisfies('1.2.3', '=1.2.3', 'cargo')).toBe(true);
+    expect(satisfies('2.0.0', '^1.2.3', 'cargo')).toBe(false);
+    expect(satisfies('1.2.2', '^1.2.3', 'cargo')).toBe(false);
+    expect(satisfies('0.3.1', '^0.3', 'cargo')).toBe(true);
+    expect(satisfies('0.4.0', '^0.3.1', 'cargo')).toBe(false);
+    expect(satisfies('1.3.0', '~1.2.3', 'cargo')).toBe(false);
+    expect(satisfies('1.5.0', '>=1.2, <2', 'cargo')).toBe(true);
+  });
+
+  it('rejects prereleases against non-prerelease ranges in both npm and Cargo', () => {
+    expect(satisfies('2.0.0-alpha.1', '^1.2.3', 'npm')).toBe(false);
+    expect(satisfies('1.3.0-alpha.1', '^1.2.3', 'npm')).toBe(false);
+    expect(satisfies('2.0.0-alpha.1', '>=1.0.0 <2.0.0', 'npm')).toBe(false);
+    expect(satisfies('2.4.0-alpha.1', '1.2.3 - 2.3', 'npm')).toBe(false);
+    expect(satisfies('0.0.4-alpha.1', '^0.0.3', 'npm')).toBe(false);
+    expect(satisfies('1.3.0-alpha.1', '~1.2', 'npm')).toBe(false);
+    expect(satisfies('1.3.0-alpha.1', '1.2.x', 'npm')).toBe(false);
+    expect(satisfies('1.0.0-alpha.1', '*', 'npm')).toBe(false);
+    expect(satisfies('2.0.0-alpha.1', '^1.2.3', 'cargo')).toBe(false);
+    expect(satisfies('2.0.0-rc.1', '>=1.0, <2.0', 'cargo')).toBe(false);
+    // Same-tuple prerelease comparators remain allowed.
+    expect(satisfies('1.2.3-alpha.2', '>=1.2.3-alpha.1 <2.0.0', 'npm')).toBe(true);
+    expect(satisfies('1.2.4-alpha.1', '>=1.2.3-alpha.1 <2.0.0', 'npm')).toBe(false);
+    expect(satisfies('1.2.3-alpha.1', '1.2.3-alpha.1', 'npm')).toBe(true);
   });
 
   it('evaluates OSV ranges', () => {
@@ -323,7 +415,7 @@ describe('checkDependencies', () => {
     expect(result.tooYoung.find((e) => e.name === 'cross-spawn')?.exceptionRejected).toMatch(/fail closed/);
   });
 
-  it('ignores expired exceptions and reports them as stale', async () => {
+  it('ignores expired exceptions, reports them as stale, and fails the check', async () => {
     const later = new Date('2026-12-20T00:00:00Z');
     const result = await checkDependencies({
       entries: [],
@@ -332,6 +424,196 @@ describe('checkDependencies', () => {
       fetchJson: fakeRegistry({}),
     });
     expect(result.staleExceptions).toHaveLength(1);
+    expect(hasFailures(result)).toBe(true);
+  });
+
+  it('rejects exceptions whose replaces version was not in baseEntries', async () => {
+    const target = { ecosystem: 'npm', name: 'cross-spawn', version: '7.1.2' };
+    // Newly introduced 7.1.2 claiming to replace 7.0.6, which was NOT in baseEntries.
+    const rejected = await checkDependencies({
+      entries: [target],
+      exceptions: [exception],
+      now: NOW,
+      fetchJson: fakeRegistry(published, advisory),
+      baseEntries: [{ ecosystem: 'npm', name: 'cross-spawn', version: '7.0.0' }],
+    });
+    expect(rejected.tooYoung[0]?.exceptionRejected).toMatch(/not present in the base lockfile/);
+
+    // When 7.0.6 WAS in baseEntries, the exception is accepted.
+    const accepted = await checkDependencies({
+      entries: [target],
+      exceptions: [exception],
+      now: NOW,
+      fetchJson: fakeRegistry(published, advisory),
+      baseEntries: [{ ecosystem: 'npm', name: 'cross-spawn', version: '7.0.6' }],
+    });
+    expect(accepted.excused).toHaveLength(1);
+
+    // When 7.1.2 was ALREADY in baseEntries (exception-only edit), do not falsely reject.
+    const exceptionOnlyEdit = await checkDependencies({
+      entries: [target],
+      exceptions: [exception],
+      now: NOW,
+      fetchJson: fakeRegistry(published, advisory),
+      baseEntries: [target],
+    });
+    expect(exceptionOnlyEdit.excused).toHaveLength(1);
+  });
+
+  it('verifies requiredBy provenance against currentEntries and currentGraph', async () => {
+    const fix = {
+      ecosystem: 'cargo',
+      name: 'url',
+      version: '2.5.9',
+      replaces: '2.5.8',
+      advisory: 'RUSTSEC-2026-0592',
+      reason: 'security fix',
+      expires: '2026-12-13',
+    };
+    const needed = { ...fix, name: 'form_urlencoded', version: '1.2.3', replaces: '1.2.2', requiredBy: 'url@2.5.9' };
+    const fetchJson = fakeRegistry(
+      {
+        'cargo:url@2.5.9': daysAgo(2),
+        'cargo:form_urlencoded@1.2.3': daysAgo(2),
+      },
+      {
+        'https://api.osv.dev/v1/vulns/RUSTSEC-2026-0592': {
+          affected: [
+            {
+              package: { ecosystem: 'crates.io', name: 'url' },
+              ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '2.5.9' }] }],
+            },
+          ],
+        },
+        'https://crates.io/api/v1/crates/url/2.5.9/dependencies': {
+          dependencies: [{ crate_id: 'form_urlencoded', req: '^1.2.3', kind: 'normal' }],
+        },
+      },
+    );
+    const childEntry = { ecosystem: 'cargo', name: 'form_urlencoded', version: '1.2.3' };
+    const parentEntry = { ecosystem: 'cargo', name: 'url', version: '2.5.9' };
+
+    // Missing parent in currentEntries / currentGraph is rejected.
+    const missingParent = await checkDependencies({
+      entries: [childEntry],
+      exceptions: [fix, needed],
+      now: NOW,
+      fetchJson,
+      currentEntries: [childEntry],
+      currentGraph: new Map([['cargo:form_urlencoded@1.2.3', new Set()]]),
+    });
+    expect(missingParent.tooYoung[0]?.exceptionRejected).toMatch(/not present in the current lockfile/);
+
+    // Parent present, but without an edge to form_urlencoded in currentGraph, is rejected.
+    const missingEdge = await checkDependencies({
+      entries: [childEntry],
+      exceptions: [fix, needed],
+      now: NOW,
+      fetchJson,
+      currentEntries: [parentEntry, childEntry],
+      currentGraph: new Map([
+        ['cargo:url@2.5.9', new Set(['idna'])],
+        ['cargo:form_urlencoded@1.2.3', new Set()],
+      ]),
+    });
+    expect(missingEdge.tooYoung[0]?.exceptionRejected).toMatch(/does not depend on form_urlencoded/);
+
+    // Parent present with matching edge in currentGraph passes.
+    const validGraph = await checkDependencies({
+      entries: [childEntry],
+      exceptions: [fix, needed],
+      now: NOW,
+      fetchJson,
+      currentEntries: [parentEntry, childEntry],
+      currentGraph: new Map([
+        ['cargo:url@2.5.9', new Set(['form_urlencoded'])],
+        ['cargo:form_urlencoded@1.2.3', new Set()],
+      ]),
+    });
+    expect(validGraph.excused).toHaveLength(1);
+  });
+
+  it('rejects unused exceptions in full checks', async () => {
+    const absentResult = await checkDependencies({
+      entries: [entries[0]],
+      exceptions: [exception],
+      now: NOW,
+      fetchJson: fakeRegistry(published, advisory),
+      currentEntries: [entries[0]],
+      checkUnused: true,
+    });
+    expect(absentResult.problems).toEqual([
+      expect.stringMatching(/unused exception for npm cross-spawn@7.1.2: not present in lockfiles/),
+    ]);
+    expect(hasFailures(absentResult)).toBe(true);
+
+    const matureResult = await checkDependencies({
+      entries: [entries[2]],
+      exceptions: [exception],
+      now: NOW,
+      fetchJson: fakeRegistry({ 'npm:cross-spawn@7.1.2': daysAgo(20) }, advisory),
+      currentEntries: [entries[2]],
+      checkUnused: true,
+    });
+    expect(matureResult.problems).toEqual([
+      expect.stringMatching(/unused exception for npm cross-spawn@7.1.2: package already meets/),
+    ]);
+    expect(hasFailures(matureResult)).toBe(true);
+  });
+
+  it('keeps a mature parent exception valid while an active requiredBy child is still young', async () => {
+    const parentEntry = { ecosystem: 'cargo', name: 'url', version: '2.5.9' };
+    const childEntry = { ecosystem: 'cargo', name: 'form_urlencoded', version: '1.2.3' };
+    const fix = {
+      ecosystem: 'cargo',
+      name: 'url',
+      version: '2.5.9',
+      replaces: '2.5.8',
+      advisory: 'RUSTSEC-2026-0001',
+      reason: 'test',
+      expires: '2026-12-20',
+    };
+    const needed = {
+      ecosystem: 'cargo',
+      name: 'form_urlencoded',
+      version: '1.2.3',
+      replaces: '1.2.2',
+      advisory: 'RUSTSEC-2026-0001',
+      requiredBy: 'url@2.5.9',
+      reason: 'test',
+      expires: '2026-12-20',
+    };
+    const fetchJson = fakeRegistry(
+      { 'cargo:url@2.5.9': daysAgo(15), 'cargo:form_urlencoded@1.2.3': daysAgo(5) },
+      {
+        'https://api.osv.dev/v1/vulns/RUSTSEC-2026-0001': {
+          affected: [
+            {
+              package: { ecosystem: 'crates.io', name: 'url' },
+              ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '2.5.9' }] }],
+            },
+          ],
+        },
+        'https://crates.io/api/v1/crates/url/2.5.9/dependencies': {
+          dependencies: [{ crate_id: 'form_urlencoded', req: '^1.2.3', kind: 'normal' }],
+        },
+      },
+    );
+    const result = await checkDependencies({
+      entries: [parentEntry, childEntry],
+      exceptions: [fix, needed],
+      now: NOW,
+      fetchJson,
+      currentEntries: [parentEntry, childEntry],
+      currentGraph: new Map([
+        ['cargo:url@2.5.9', new Set(['form_urlencoded'])],
+        ['cargo:form_urlencoded@1.2.3', new Set()],
+      ]),
+      checkUnused: true,
+    });
+    expect(result.problems).toEqual([]);
+    expect(result.excused.map((e) => e.name)).toEqual(['form_urlencoded']);
+    expect(hasFailures(result)).toBe(false);
   });
 
   it('rejects deprecated npm versions as unmaintained', async () => {

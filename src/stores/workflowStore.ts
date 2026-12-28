@@ -138,14 +138,53 @@ export type SelectMode = 'replace' | 'toggle' | 'range';
 
 /** View state only. Photos are read by the Rust core; this keeps what the screens show. */
 let inFlight = false;
-/** Incremented on every folder load or committed edit so stale slider/placement responses are ignored. */
+/** Incremented on every folder, track, processing, photo, or committed edit change so stale slider responses are ignored. */
 let dragEpoch = 0;
+/** True when a newer drag value arrived and still needs an `ipc.positions` call. */
+let pendingPositions = false;
 let placementsRequest = 0;
 /** Track cleaning: the newest settings not yet sent, and whether a call is running. */
 let pendingProcessing: TrackProcessing | null = null;
 let processingInFlight = false;
 
+const INITIAL_WORKFLOW_STATE = {
+  step: 'open' as Step,
+  folder: null as OpenedFolder | null,
+  recent: [] as RecentFolder[],
+  busy: false,
+  error: null as unknown,
+  welcomeDone: false,
+  settingsOpen: false,
+  helpOpen: false,
+  track: null as TrackView | null,
+  missingTracks: [] as string[],
+  suggestion: null as ShiftSuggestion | null,
+  canUndo: false,
+  canRedo: false,
+  placements: [] as Placement[],
+  shifts: [] as ScopedShift[],
+  photoShifts: [] as number[],
+  shiftScope: ALL as ShiftScope,
+  livePositions: null as Float64Array | null,
+  fallbackOffset: null as number | null,
+  captureTimes: [] as (number | null)[],
+  sourcesOpen: false,
+  selected: null as string | null,
+  selection: [] as string[],
+  hovered: null as string | null,
+  filter: 'all' as PhotoFilter,
+  tool: 'none' as MapTool,
+  mapFocus: null as MapFocus | null,
+};
+
 export const useWorkflowStore = create<WorkflowState>()((set, get) => {
+  /** Advances the live-position epoch and clears queued drag requests; returns state fields to clear live positions. */
+  const invalidateLivePositions = () => {
+    dragEpoch += 1;
+    pendingPositions = false;
+    return { livePositions: null as Float64Array | null };
+  };
+
   /** Runs a folder action: one at a time, errors kept for display, next step on success. */
   const load = async (action: () => Promise<OpenedFolder | null>) => {
     if (get().busy) return;
@@ -153,7 +192,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
     try {
       const folder = await action();
       if (folder) {
-        dragEpoch += 1;
         placementsRequest += 1;
         const { track, missingTracks, edits } = folder.restored;
         set({
@@ -163,7 +201,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
           missingTracks,
           ...editFields(edits, folder.scan.photos),
           shiftScope: ALL,
-          livePositions: null,
+          ...invalidateLivePositions(),
           placements: [],
           selected: null,
           selection: [],
@@ -190,7 +228,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
     try {
       const track = await action();
       if (!track) return;
-      set({ track, missingTracks: [], error: null });
+      set({ track, missingTracks: [], error: null, ...invalidateLivePositions() });
       await get().refreshPlacements();
       await get().loadSuggestion();
     } catch (error) {
@@ -208,7 +246,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
         pendingProcessing = null;
         const track = await ipc.setTrackProcessing(processing);
         if (!pendingProcessing && get().track) {
-          set({ track });
+          set({ track, ...invalidateLivePositions() });
           await get().refreshPlacements();
         }
       }
@@ -221,40 +259,12 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
 
   /** Takes over the result of an edit and shows it. */
   const applyEdit = async (edit: EditState) => {
-    dragEpoch += 1;
-    set(editFields(edit, get().folder?.scan.photos ?? []));
+    set({ ...editFields(edit, get().folder?.scan.photos ?? []), ...invalidateLivePositions() });
     await get().refreshPlacements();
-    set({ livePositions: null });
   };
 
   return {
-    step: 'open',
-    folder: null,
-    recent: [],
-    busy: false,
-    error: null,
-    welcomeDone: false,
-    settingsOpen: false,
-    helpOpen: false,
-    track: null,
-    missingTracks: [],
-    suggestion: null,
-    canUndo: false,
-    canRedo: false,
-    placements: [],
-    shifts: [],
-    photoShifts: [],
-    shiftScope: ALL,
-    livePositions: null,
-    fallbackOffset: null,
-    captureTimes: [],
-    sourcesOpen: false,
-    selected: null,
-    selection: [],
-    hovered: null,
-    filter: 'all',
-    tool: 'none',
-    mapFocus: null,
+    ...INITIAL_WORKFLOW_STATE,
 
     goTo: (step) => {
       if (isStepAvailable(step, get().folder !== null)) set({ step });
@@ -380,17 +390,21 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
     dragShift: (shiftS) => {
       const { shifts, shiftScope, folder } = get();
       set(shiftFields(withShift(shifts, shiftScope, shiftS), folder?.scan.photos ?? []));
+      if (!folder || !ipc.isTauri()) return;
+      pendingPositions = true;
       void pumpPositions();
     },
     commitShift: async (shiftS) => {
       const { shifts, shiftScope, folder } = get();
-      dragEpoch += 1;
       const previous = shifts;
-      set(shiftFields(withShift(shifts, shiftScope, shiftS), folder?.scan.photos ?? []));
+      set({
+        ...shiftFields(withShift(shifts, shiftScope, shiftS), folder?.scan.photos ?? []),
+        ...invalidateLivePositions(),
+      });
       try {
         await applyEdit(await ipc.setShift(shiftScope, shiftS));
       } catch (error) {
-        set({ ...shiftFields(previous, get().folder?.scan.photos ?? []), livePositions: null, error });
+        set({ ...shiftFields(previous, get().folder?.scan.photos ?? []), ...invalidateLivePositions(), error });
       }
     },
     undo: async () => {
@@ -405,33 +419,47 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => {
       if (expectedRoot !== undefined && folder.root !== expectedRoot) return;
       const byId = new Map(updates.map((u) => [u.id, u.sidecarGps]));
       const photos = folder.scan.photos.map((p) => (byId.has(p.id) ? { ...p, sidecarGps: byId.get(p.id) ?? null } : p));
-      set({ folder: { ...folder, scan: { ...folder.scan, photos } } });
+      set({ folder: { ...folder, scan: { ...folder.scan, photos } }, ...invalidateLivePositions() });
       await get().refreshPlacements();
     },
   };
 
-  /** Fetches positions for the latest slider value; values that arrive meanwhile are skipped. */
+  /** Fetches positions for the latest slider value; values that arrive meanwhile are coalesced. */
   async function pumpPositions() {
     if (inFlight || !ipc.isTauri() || !get().folder) return;
     inFlight = true;
     try {
-      for (;;) {
+      while (pendingPositions) {
+        pendingPositions = false;
         const epoch = dragEpoch;
         const { folder, shifts, fallbackOffset } = get();
         if (!folder) break;
         const root = folder.root;
-        const livePositions = await ipc.positions(shifts, fallbackOffset);
-        if (epoch !== dragEpoch || get().folder?.root !== root) break;
-        set({ livePositions });
-        if (get().shifts === shifts) break;
+        try {
+          const livePositions = await ipc.positions(shifts, fallbackOffset);
+          if (epoch !== dragEpoch || get().folder?.root !== root) continue;
+          set({ livePositions });
+        } catch {
+          if (epoch !== dragEpoch || get().folder?.root !== root) continue;
+          set({ livePositions: null });
+        }
       }
-    } catch {
-      set({ livePositions: null });
     } finally {
       inFlight = false;
     }
   }
 });
+
+/** Resets store fields and internal request state for unit tests. */
+export function resetWorkflowStoreForTests() {
+  inFlight = false;
+  dragEpoch += 1;
+  pendingPositions = false;
+  placementsRequest += 1;
+  pendingProcessing = null;
+  processingInFlight = false;
+  useWorkflowStore.setState(INITIAL_WORKFLOW_STATE);
+}
 
 function shiftFields(shifts: ScopedShift[], photos: readonly Photo[]) {
   return { shifts, photoShifts: shiftsByPhoto(photos, shifts) };

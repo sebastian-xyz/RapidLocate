@@ -170,10 +170,37 @@ echo "RapidLocate $VERSION – $OS${TARGET:+ ($TARGET)}"
 # ---------------------------------------------------------------------------- prerequisites
 if [ "$CHECKS" = 1 ]; then
   if [ "$APP" = 1 ]; then
-    command -v node >/dev/null || fail "Node.js is missing (version $(cat .nvmrc), e.g. from nodejs.org or nvm)"
-    want_node="$(cat .nvmrc)"
-    have_node="$(node -p 'process.versions.node.split(".")[0]')"
-    [ "$have_node" -ge "$want_node" ] || fail "Node.js $want_node or newer is needed, found $(node -v)"
+    want_node="$(tr -d '[:space:]' <.nvmrc)"
+    command -v node >/dev/null || fail "Node.js is missing (version $want_node, e.g. from nodejs.org or nvm)"
+    have_node="$(node -p 'process.versions.node')"
+    if ! node -e '
+      const fs = require("node:fs");
+      const parse = (v) => {
+        const m = v.trim().replace(/^v/, "").match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+        return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
+      };
+      const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+      const satisfies = (have, clause) => {
+        const c = clause.trim();
+        if (c.startsWith("^")) {
+          const base = parse(c.slice(1));
+          return base !== null && have[0] === base[0] && cmp(have, base) >= 0;
+        }
+        if (c.startsWith(">=")) {
+          const base = parse(c.slice(2));
+          return base !== null && cmp(have, base) >= 0;
+        }
+        const base = parse(c);
+        return base !== null && cmp(have, base) === 0;
+      };
+      const have = parse(process.argv[1]);
+      const range = JSON.parse(fs.readFileSync("package.json", "utf8")).engines.node;
+      const matches = range.split("||").some((clause) => satisfies(have, clause));
+      process.exit(have && matches ? 0 : 1);
+    ' "$have_node"; then
+      engines_node="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).engines.node')"
+      fail "Node.js matching $engines_node is needed (pinned .nvmrc: $want_node), found v$have_node"
+    fi
   fi
   command -v cargo >/dev/null || fail "Rust is missing: install rustup from https://rustup.rs"
   if [ "$APP" = 1 ] && [ "$OS" = Linux ]; then
@@ -188,6 +215,9 @@ if [ "$CHECKS" = 1 ]; then
   if [ "$CLI" = 1 ] && [ "$TARGET" = universal-apple-darwin ]; then
     command -v lipo >/dev/null || fail "lipo is missing: xcode-select --install"
   fi
+  if [ "$OS" = Linux ] && [[ "$TARGET" == *-musl ]]; then
+    command -v musl-gcc >/dev/null || fail "musl-gcc is missing: install musl-tools (e.g. sudo apt-get install musl-tools)"
+  fi
   if [ -n "$TARGET" ] && command -v rustup >/dev/null; then
     case "$TARGET" in
       universal-apple-darwin) rustup target add aarch64-apple-darwin x86_64-apple-darwin ;;
@@ -198,6 +228,14 @@ fi
 
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
+# Remove prior RapidLocate outputs so stale artifacts do not linger when reusing $OUT.
+rm -f \
+  "$OUT"/SHA256SUMS \
+  "$OUT"/rapidlocate-* \
+  "$OUT"/RapidLocate* \
+  "$OUT"/*.deb \
+  "$OUT"/*.AppImage \
+  "$OUT"/*.dmg
 built=() # file names in $OUT made by this run; SHA256SUMS covers exactly these
 ARCH="$(uname -m)"
 [ "$ARCH" = arm64 ] && ARCH=aarch64

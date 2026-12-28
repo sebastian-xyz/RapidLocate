@@ -18,7 +18,7 @@ ignore = [
   { id = "RUSTSEC-2024-0370", reason = "proc-macro-error, unmaintained: build-time macro of glib/gtk3-macros 0.18 in Tauri's GTK 3 stack (Linux); not in the app at run time. Ends with Tauri on GTK 4." },
   { id = "RUSTSEC-2024-0429", reason = "glib 0.18 unsound VariantStrIter: Tauri's GTK 3 stack (Linux); RapidLocate never uses GLib variants. Ends with Tauri on GTK 4 / glib >= 0.20." },
   { id = "RUSTSEC-2026-0370", reason = "zvariant 5, unmaintained: zbus 5 under secret-service (Linux keychain) and tauri-plugin-single-instance; no maintained replacement in either. Ends when they move off zbus 5." },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names 5, unmaintained: as RUSTSEC-2026-0370 (zbus 5)." },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5 (under zbus 5), unmaintained: as RUSTSEC-2026-0370 (zbus 5)." },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5, unmaintained: as RUSTSEC-2026-0370 (zbus 5)." },
 ]
 

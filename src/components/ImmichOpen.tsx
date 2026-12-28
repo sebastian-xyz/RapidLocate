@@ -36,6 +36,7 @@ function ImmichChoice({ onClose }: { onClose: () => void }) {
   const loadServices = useCallback(() => {
     ipc.listServices().then((all) => {
       const immich = all.filter((s) => s.kind === 'immich');
+      setError(null);
       setServices(immich);
       setService((current) => current || immich[0]?.id || '');
     }, setError);
@@ -45,10 +46,12 @@ function ImmichChoice({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (!service) return;
     let cancelled = false;
-    setError(null);
     ipc.immichAlbums(service).then(
       (albums) => {
-        if (!cancelled) setLoaded({ service, albums });
+        if (!cancelled) {
+          setError(null);
+          setLoaded({ service, albums });
+        }
       },
       (err) => {
         if (!cancelled) setError(err);
@@ -98,7 +101,14 @@ function ImmichChoice({ onClose }: { onClose: () => void }) {
       {services.length > 1 && (
         <label className="flex flex-col gap-1 text-sm font-bold">
           {t('immich.connection')}
-          <select value={service} onChange={(e) => setService(e.target.value)} className={`${FIELD} font-normal`}>
+          <select
+            value={service}
+            onChange={(e) => {
+              setService(e.target.value);
+              setError(null);
+            }}
+            className={`${FIELD} font-normal`}
+          >
             {services.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.url}
